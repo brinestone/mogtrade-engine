@@ -1,0 +1,13 @@
+$kind: collection
+name: KYC
+description: |-
+  Know Your Customer (KYC) verification endpoints.
+  Users must complete KYC before placing real orders.
+  Verifier/admin/compliance roles can review and approve/reject applications.
+order: 2000
+auth:
+  - id: b9a6c5d6-3cff-4d3e-9a48-6633ccfd6d20
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{access_token}}"

@@ -1,0 +1,58 @@
+$kind: collection
+description: |-
+  Trade order endpoints. Placing orders requires KYC verification.
+  Supports market, limit, stop, and stop-limit order types for both buy and sell sides.
+scripts:
+  - type: http:beforeRequest
+    code: "if (!pm.request.headers.has('x-d-id')) {\r
+
+      \    pm.request.addHeader({'x-d-id': pm.collectionVariables.get('deviceId')});\r
+
+      }"
+    language: text/javascript
+  - type: http:afterResponse
+    code: "const currentRefreshToken = pm.variables.get('refresh_token');\r
+
+      const baseUrl = pm.variables.get('base_url');\r
+
+      const deviceId = pm.variables.get('device_id');\r
+
+      if (pm.response.status == '401' && currentRefreshToken) {\r
+
+      \    pm.sendRequest({\r
+
+      \        url: `${baseUrl}/api/v1/auth/refresh`,\r
+
+      \        method: 'GET',\r
+
+      \        headers: {\r
+
+      \            'x-d-id': deviceId,\r
+
+      \            'x-refresh-token': currentRefreshToken\r
+
+      \        }\r
+
+      \    }, (err, res) => {\r
+
+      \        if (!err && res.code == 200) {\r
+
+      \            const jsonResponse = pm.response.json();\r
+
+      \            pm.collectionVariables.set('access_token', jsonResponse.accessToken);\r
+
+      \            pm.collectionVariables.set('refresh_token', jsonResponse.refreshToken);\r
+
+      \        }\r
+
+      \    })\r
+
+      }"
+    language: text/javascript
+order: 3000
+auth:
+  - id: 201b2be5-134c-4b51-b795-7eb6f11c4575
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{access_token}}"

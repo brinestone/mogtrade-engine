@@ -1,0 +1,10 @@
+$kind: collection
+name: Market
+description: Market data endpoints. The live feed uses Server-Sent Events (SSE) to stream real-time ticker data.
+order: 5000
+auth:
+  - id: 4045a126-5264-46a4-a674-28ca85d8727d
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{access_token}}"
