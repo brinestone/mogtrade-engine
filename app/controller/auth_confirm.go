@@ -55,7 +55,9 @@ func (a *Auth) handlePasswordResetConfirm(c *gin.Context) {
 			helpers.InternalServerError(c)
 			return
 		}
-		u.Query().Add("vt", token)
+		q := u.Query()
+		q.Add("vt", token)
+		u.RawQuery = q.Encode()
 		c.Redirect(http.StatusTemporaryRedirect, u.String())
 		return
 	}
