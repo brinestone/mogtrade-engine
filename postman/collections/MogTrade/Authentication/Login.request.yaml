@@ -22,12 +22,9 @@ body:
     }
 scripts:
   - type: afterResponse
-    code: |-
+    code: |
       const res = pm.response.json();
       if (res.accessToken) {
         pm.collectionVariables.set("access_token", res.accessToken);
-      }
-      if (res.refreshToken) {
-        pm.collectionVariables.set("refresh_token", res.refreshToken);
       }
     language: text/javascript

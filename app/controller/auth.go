@@ -81,7 +81,9 @@ func (a *Auth) handleCredentialLogin(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, result)
+	c.SetCookie("refresh-token", result.RefreshToken, int(a.refreshLifetime.Seconds()), strings.Replace(c.Request.URL.Path, "/login/credential", "/refresh", 1), c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
+	c.JSON(http.StatusOK, gin.H{"accessToken": result.AccessToken})
+
 	a.logger.Info("sign in successful, emitting event")
 	helpers.PublishEvent(c.Request.Context(), EventKeyUserSignedInV1, eventpayloads.UserSignedInEventArgs{
 		Timestamp:  time.Now().UTC(),
@@ -151,6 +153,11 @@ func (a *Auth) handleAccessTokenRefresh(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": strings.Split(err.Error(), "\n")})
 		return
 	}
+	refreshToken, err := c.Cookie("refresh-token")
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 
 	tx, err := a.pool.Begin(c.Request.Context())
 	if err != nil {
@@ -164,7 +171,7 @@ func (a *Auth) handleAccessTokenRefresh(c *gin.Context) {
 		RefreshTokenId: a.idg(),
 		Lifetime:       a.refreshLifetime,
 		DeviceId:       req.DeviceId,
-		Hash:           req.RefreshToken,
+		Hash:           refreshToken,
 	})
 
 	if err != nil {
@@ -178,7 +185,8 @@ func (a *Auth) handleAccessTokenRefresh(c *gin.Context) {
 		return
 	}
 	tx.Commit(c.Request.Context())
-	c.JSON(http.StatusOK, sResult)
+	c.SetCookie("refresh-token", sResult.RefreshToken, int(a.refreshLifetime.Seconds()), c.Request.URL.Path, c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
+	c.JSON(http.StatusOK, gin.H{"accessToken": sResult.AccessToken})
 
 	helpers.PublishEvent(c.Request.Context(), EventKeyRefreshTokenRotateV1, nil) // TODO: make an event arg for this
 	a.logger.Info("refresh token rotated successfully!")
