@@ -21,14 +21,13 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /workspace/mogtrade ./app/
 # Runtime stage
 FROM scratch 
 
-# Create non-root user
-RUN addgroup -S mogtrade && adduser -S mogtrade -G mogtrade
+USER 10000:10000
 
 # Set working directory
 WORKDIR /home/mogtrade
 
 # Copy the binary from builder
-COPY --chown=mogtrade:mogtrade --from=builder /workspace/mogtrade ./ 
+COPY --chown=10000:10000 --from=builder /workspace/mogtrade ./ 
 COPY --from=builder /etc/ssl/certs /etc/ssl/certs
 
 
@@ -38,7 +37,7 @@ COPY --from=builder /etc/ssl/certs /etc/ssl/certs
 # - DB_URL: database connection string
 # - ALLOWED_ORIGINS: CORS allowed origins (semicolon-separated)
 ENV PORT=8080 \
-LOGGING=disable
+    LOGGING=disable
 
 # Expose the API port
 EXPOSE ${PORT}
