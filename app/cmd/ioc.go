@@ -278,7 +278,12 @@ func startAsyncTasks(ctx context.Context) {
 	if err != nil {
 		panic(err)
 	}
+	hub, err := ioc.Get[*market.ExchangeHub](ctx)
+	if err != nil {
+		panic(err)
+	}
 
 	performSeeding(ctx, *pool, *l, *idg)
+	go (*hub).Run(ctx)
 	go pullMarketFeed(ctx)
 }
