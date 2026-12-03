@@ -1,4 +1,3 @@
-# Use this workspace to collaborate
 workspace:
   id: 9d0a162c-a81a-4c60-aaca-35d3a80d4d68
 
@@ -7,3 +6,9 @@ localResources:
     - ../smithy/mogtrade.smithy
     - ../smithy/types.smithy
     - ../openapi/api/openapi/Api.openapi.json
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../postman/collections/MogTrade: 3419878-5fb7ec00-a448-456a-b36f-a03e343a12c0

@@ -25,7 +25,8 @@ import (
 )
 
 const (
-	EventKeyOrderCreatedV1 string = "order.created.v1"
+	EventKeyOrderCreatedV1   string = "order.created.v1"
+	EventKeyOrderCancelledV1 string = "order.cancelled.v1"
 )
 
 var (
@@ -292,12 +293,97 @@ func (o *Orders) handleCancelOrder(c *gin.Context) {
 	userId := helpers.GetCurrentUserId(c)
 	orderId := c.Param("order")
 
+	var refundedAmount decimal.Decimal
 	order, err := helpers.WithValueTransaction(c.Request.Context(), func(tx pgx.Tx) (db.Order, error) {
 		repo := o.repo.WithTx(tx)
-		return orders.CancelOrder(c.Request.Context(), repo, orders.CancelOrderParams{
+		ord, err := orders.CancelOrder(c, repo, orders.CancelOrderParams{
 			OwnerId: userId,
 			OrderId: orderId,
 		})
+		if err != nil {
+			return ord, err
+		}
+
+		if ord.Side == db.OrderSideBuy && ord.BidTransaction != nil && ord.Quantity.GreaterThan(decimal.Zero) {
+			userWallet, err := repo.FindWalletFromWalletTransactionSrc(c.Request.Context(), *ord.BidTransaction)
+			if err != nil {
+				o.logger.Error("failed to find user wallet for refund", "orderId", ord.ID, "bidTransaction", *ord.BidTransaction, "err", err)
+				return ord, fmt.Errorf("failed to find user wallet for refund: %w", err)
+			}
+
+			systemWallet := helpers.GetSystemWalletByType(userWallet.Type)
+			if systemWallet == "" {
+				o.logger.Error("system wallet not configured", "walletType", userWallet.Type, "orderId", ord.ID)
+				return ord, fmt.Errorf("system wallet not configured for type: %s", userWallet.Type)
+			}
+
+			refundAmount := ord.Quantity.Mul(ord.LimitPrice.Decimal).Mul(ord.ExchangeRate)
+			refundedAmount = refundAmount
+			txId := o.idGenerator()
+			idempotencyToken := fmt.Sprintf("cancel-%s", ord.ID)
+
+			// Check if refund transaction already exists (idempotency)
+			existingTx, err := repo.FindWalletTransactionByIdempotencyToken(c.Request.Context(), idempotencyToken)
+			if err == nil && existingTx.ID != "" {
+				o.logger.Info("refund already processed, skipping", "orderId", ord.ID, "txId", existingTx.ID)
+				// Update refundedAmount from existing transaction
+				refundedAmount = existingTx.Value
+			} else {
+				err = billing.RecordWalletTransaction(c.Request.Context(), repo, billing.RecordWalletTransactionParams{
+					Id:               txId,
+					Src:              &systemWallet,
+					Dest:             &userWallet.ID,
+					Intent:           "order cancelled",
+					IdempotencyToken: idempotencyToken,
+					DoneBy:           userId,
+					TracingId:        ord.TracingID,
+					Currency:         ord.Currency,
+					ExchangeRate:     ord.ExchangeRate,
+					Value:            refundAmount,
+				})
+				if err != nil {
+					o.logger.Error("failed to record refund wallet transaction", "orderId", ord.ID, "err", err)
+					return ord, fmt.Errorf("failed to record refund transaction: %w", err)
+				}
+
+				err = billing.UpdateWalletTransactionStatus(c.Request.Context(), repo, billing.UpdateTransactionStatusParams{
+					TransactionId: txId,
+					Status:        db.TransactionStatusCompleted,
+				})
+				if err != nil {
+					o.logger.Error("failed to update refund transaction status", "orderId", ord.ID, "txId", txId, "err", err)
+					return ord, fmt.Errorf("failed to complete refund transaction: %w", err)
+				}
+				o.logger.Info("refund processed successfully", "orderId", ord.ID, "txId", txId, "amount", refundAmount, "currency", ord.Currency)
+			}
+		} else if ord.Side == db.OrderSideSell && ord.AskWallet != nil {
+			// For sell orders, assets stay in user's wallet (ask_wallet).
+			// On cancellation, we just detach the ask_wallet from the order.
+			err = repo.DetachAskWalletFromOrder(c.Request.Context(), ord.ID)
+			if err != nil {
+				return ord, err
+			}
+		}
+
+		// Cancel any pending executions for this order (both buy and sell)
+		pendingExecs, err := repo.FindPendingExecutionsByOrder(c.Request.Context(), &ord.ID)
+		if err != nil {
+			o.logger.Error("failed to find pending executions for cancelled order", "orderId", ord.ID, "err", err)
+			return ord, fmt.Errorf("failed to find pending executions: %w", err)
+		}
+		for _, exec := range pendingExecs {
+			err = repo.UpdateExecutionStatus(c.Request.Context(), db.UpdateExecutionStatusParams{
+				ExecStatus: db.ExecutionStatusFailed,
+				ID:         exec.ID,
+			})
+			if err != nil {
+				o.logger.Error("failed to cancel pending execution", "executionId", exec.ID, "orderId", ord.ID, "err", err)
+				return ord, fmt.Errorf("failed to cancel pending execution %s: %w", exec.ID, err)
+			}
+			o.logger.Info("cancelled pending execution for cancelled order", "executionId", exec.ID, "orderId", ord.ID)
+		}
+
+		return ord, nil
 	})
 	if err != nil {
 		if errors.Is(err, orders.ErrOrderNotFound) {
@@ -315,6 +401,15 @@ func (o *Orders) handleCancelOrder(c *gin.Context) {
 
 	walletType, _ := o.repo.GetOrderWalletType(c, orderId)
 	o.getEngine(walletType).CancelMatchOrder(orderId, order.Symbol, order.Side, order.LimitPrice.Decimal)
+
+	o.eb.Publish(EventKeyOrderCancelledV1, eventpayloads.OrderCancelled{
+		OrderId:        orderId,
+		UserId:         userId,
+		Symbol:         order.Symbol,
+		RefundedAmount: refundedAmount,
+		Timestamp:      time.Now(),
+	})
+
 	c.Status(http.StatusAccepted)
 }
 

@@ -18,6 +18,14 @@ set
 where
     id = $2;
 
+-- name: DetachAskWalletFromOrder :exec
+update orders
+set
+    updated_at = now(),
+    ask_wallet = null
+where
+    id = $1;
+
 -- name: AttachBidTransactionToOrder :exec
 update orders
 set
@@ -253,6 +261,17 @@ VALUES
     )
 returning
     *;
+
+-- name: FindPendingExecutionsByOrder :many
+select
+    *
+from
+    executions
+where
+    (bid = $1 or ask = $1)
+    and exec_status = 'pending'
+order by
+    recorded_at;
 
 -- name: ExecutionExists :one
 select
