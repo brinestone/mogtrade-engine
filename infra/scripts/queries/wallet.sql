@@ -31,6 +31,16 @@ set
 where
     id = $2;
 
+-- name: FindWalletTransactionByIdempotencyToken :one
+select
+    *
+from
+    wallet_transactions
+where
+    idempotency_token = $1
+limit
+    1;
+
 -- name: IdempotencyKeyExists :one
 select
     exists (
