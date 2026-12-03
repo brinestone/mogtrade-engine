@@ -24,7 +24,8 @@ exclude_dir = [
     ".postman",
     ".vscode",
     "infra/scripts",
-    "mcp"
+    "mcp",
+    "openapi"
 ]
 exclude_file = [".vfox.toml", ".gitignore"]
 exclude_regex = ["_test.go", ".sql"]

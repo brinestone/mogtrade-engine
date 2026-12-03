@@ -245,10 +245,6 @@ structure SignInOutput {
     @required
     @documentation("The  access token (JWT) granted to the user")
     accessToken: String
-
-    @required
-    @documentation("The refresh token")
-    refreshToken: String
 }
 
 @input
@@ -312,11 +308,6 @@ operation RotateAccessToken {
 
 @input
 structure RotateAccessTokenInput {
-    @required
-    @httpHeader("X-Refresh-Token")
-    @documentation("The refresh token from previous sign in/refresh requests")
-    refreshToken: String
-
     @required
     @documentation("The device id")
     @httpHeader("X-d-Id")

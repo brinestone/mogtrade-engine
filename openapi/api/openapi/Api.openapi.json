@@ -326,16 +326,6 @@
                 "operationId": "RotateAccessToken",
                 "parameters": [
                     {
-                        "name": "X-Refresh-Token",
-                        "in": "header",
-                        "description": "The refresh token from previous sign in/refresh requests",
-                        "schema": {
-                            "type": "string",
-                            "description": "The refresh token from previous sign in/refresh requests"
-                        },
-                        "required": true
-                    },
-                    {
                         "name": "X-d-Id",
                         "in": "header",
                         "description": "The device id",
@@ -1442,15 +1432,10 @@
                     "accessToken": {
                         "type": "string",
                         "description": "The  access token (JWT) granted to the user"
-                    },
-                    "refreshToken": {
-                        "type": "string",
-                        "description": "The refresh token"
                     }
                 },
                 "required": [
-                    "accessToken",
-                    "refreshToken"
+                    "accessToken"
                 ]
             },
             "CredentialSignUpRequestContent": {
@@ -1971,15 +1956,10 @@
                     "accessToken": {
                         "type": "string",
                         "description": "The  access token (JWT) granted to the user"
-                    },
-                    "refreshToken": {
-                        "type": "string",
-                        "description": "The refresh token"
                     }
                 },
                 "required": [
-                    "accessToken",
-                    "refreshToken"
+                    "accessToken"
                 ]
             },
             "SubmitPasswordResetRequestContent": {
