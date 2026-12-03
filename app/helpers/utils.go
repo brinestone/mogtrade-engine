@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"net/http"
+	"os"
 
 	"github.com/brinestone/mogtrade/infra/db"
 	httppayloads "github.com/brinestone/mogtrade/web/payloads/http"
@@ -13,6 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go-slim.dev/ioc"
 )
+
+func IsDevelopment() bool {
+	return os.Getenv("GO_ENV") == "development"
+}
 
 func HashThese(args ...string) string {
 	cipher := sha1.New()
