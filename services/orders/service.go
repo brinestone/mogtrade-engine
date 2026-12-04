@@ -38,8 +38,8 @@ func SubmitOrder(ctx context.Context, q *db.Queries, params SubmitOrderParams) e
 		return err
 	}
 
-	if !isOrderStatusTransitionValid(order, db.OrderStatusSubmitted) {
-		return fmt.Errorf("%w: cannot transition from %s to %s", ErrInvalidOrderTransition, *order.Status, db.OrderStatusSubmitted)
+	if err := isOrderStatusTransitionValid(order, db.OrderStatusCancelled); err != nil {
+		return err
 	}
 	return q.MarkOrderSubmitted(ctx, db.MarkOrderSubmittedParams{UserID: &params.OwnerId, ID: params.OrderId})
 }
@@ -61,8 +61,8 @@ func RejectOrder(ctx context.Context, q *db.Queries, params RejectOrderParams) e
 		return err
 	}
 
-	if !isOrderStatusTransitionValid(order, db.OrderStatusRejected) {
-		return fmt.Errorf("%w: cannot transition from %s to %s", ErrInvalidOrderTransition, *order.Status, db.OrderStatusRejected)
+	if err := isOrderStatusTransitionValid(order, db.OrderStatusCancelled); err != nil {
+		return err
 	}
 
 	return q.MarkOrderRejected(ctx, db.MarkOrderRejectedParams{UserID: &params.OwnerId, ID: params.OrderId})
@@ -85,8 +85,8 @@ func CancelOrder(ctx context.Context, q *db.Queries, params CancelOrderParams) (
 		return order, err
 	}
 
-	if !isOrderStatusTransitionValid(order, db.OrderStatusCancelled) {
-		return order, fmt.Errorf("%w: cannot transition from %s to %s", ErrInvalidOrderTransition, *order.Status, db.OrderStatusCancelled)
+	if err := isOrderStatusTransitionValid(order, db.OrderStatusCancelled); err != nil {
+		return order, err
 	}
 
 	err = q.MarkOrderCancelled(ctx, db.MarkOrderCancelledParams{UserID: &params.OwnerId, ID: params.OrderId})
@@ -94,20 +94,21 @@ func CancelOrder(ctx context.Context, q *db.Queries, params CancelOrderParams) (
 	return order, err
 }
 
-func isOrderStatusTransitionValid(o db.Order, status db.OrderStatus) bool {
+func isOrderStatusTransitionValid(o db.Order, status db.OrderStatus) error {
 	if o.Status == nil {
-		return false
+		return fmt.Errorf("%w: order status is undefined", ErrInvalidOrderTransition)
 	}
+	valid := true
 	switch *o.Status {
 	case db.OrderStatusPending:
-		return slices.Contains([]db.OrderStatus{
+		valid = slices.Contains([]db.OrderStatus{
 			db.OrderStatusCancelled,
 			db.OrderStatusRejected,
 			db.OrderStatusSubmitted,
 			db.OrderStatusExpired,
 		}, status)
 	case db.OrderStatusSubmitted:
-		return slices.Contains([]db.OrderStatus{
+		valid = slices.Contains([]db.OrderStatus{
 			db.OrderStatusPartiallyFilled,
 			db.OrderStatusFilled,
 			db.OrderStatusCancelled,
@@ -115,13 +116,20 @@ func isOrderStatusTransitionValid(o db.Order, status db.OrderStatus) bool {
 			db.OrderStatusExpired,
 		}, status)
 	case db.OrderStatusPartiallyFilled:
-		return slices.Contains([]db.OrderStatus{
+		valid = slices.Contains([]db.OrderStatus{
 			db.OrderStatusFilled,
 			db.OrderStatusCancelled,
 		}, status)
 	default:
-		return false
+		valid = false
 	}
+
+	if valid {
+		return nil
+	} else {
+		return fmt.Errorf("%w: cannot transition order from %s to %s", ErrInvalidOrderTransition, *o.Status, status)
+	}
+
 }
 
 type PlaceOrderParams struct {

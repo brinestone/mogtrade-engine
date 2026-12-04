@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/brinestone/mogtrade/core/contract"
+	"github.com/shopspring/decimal"
 )
 
 type MesombPaymentProcessor struct {
@@ -72,7 +73,152 @@ func NewMesombPaymentProcessor(appId string, keyProvider func() MesombKeys) *Mes
 	}
 }
 
-func (m *MesombPaymentProcessor) collectFunds(ctx context.Context, params collectFundsParams) (mesombCollectResponse, error) {
+func (m *MesombPaymentProcessor) CreateRefund(ctx context.Context, p contract.RefundParams) (contract.RefundResult, error) {
+	result := contract.RefundResult{}
+
+	response, err := m.refundTransaction(ctx, refundParams{
+		mesombRefundRequest: mesombRefundRequest{
+			Amount:     decimal.NewNullDecimal(p.Amount),
+			Nonce:      generateNonce(),
+			Conversion: true,
+			Currency:   p.Currency,
+		},
+		TransactionId: p.PaymentID,
+	})
+
+	if err != nil {
+		return result, err
+	}
+
+	return contract.RefundResult{
+		Status: contract.PaymentStatus(response.Status),
+	}, nil
+
+}
+
+func (m *MesombPaymentProcessor) refundTransaction(ctx context.Context, params refundParams) (transactionResponse, error) {
+	body := map[string]any{
+		"id":              params.TransactionId,
+		"currency":        params.Currency,
+		"conversion":      params.Conversion,
+		"amount_currency": params.Currency,
+	}
+
+	if params.Amount.Valid {
+		if params.Amount.Decimal.LessThan(decimal.Zero) {
+			return transactionResponse{}, fmt.Errorf("%w: invalid amount value. It cannot be negative", ErrMesombRequestFailed)
+		}
+		body["amount"], _ = params.Amount.Decimal.Float64()
+	}
+
+	return executeRequest[transactionResponse](ctx, m.client, executeRequestParams{
+		body:     body,
+		method:   http.MethodPost,
+		appId:    m.appId,
+		endpoint: "payment/refund",
+		nonce:    params.Nonce,
+		txId:     params.TransactionId,
+		service:  "payment",
+		timeout:  time.Second * 30,
+		date:     time.Now(),
+		keys:     m.keyProvider(),
+	})
+}
+
+type executeRequestParams struct {
+	method   string
+	appId    string
+	endpoint string
+	nonce    string
+	mode     string
+	lang     string
+	txId     string
+	service  string
+	date     time.Time
+	body     map[string]any
+	timeout  time.Duration
+	keys     MesombKeys
+}
+
+func executeRequest[T any](ctx context.Context, client *http.Client, params executeRequestParams) (T, error) {
+	url := buildUrl(params.endpoint)
+	var zero T
+
+	if params.date.IsZero() {
+		params.date = time.Now()
+	}
+	if params.timeout == 0 {
+		params.timeout = time.Second * 30
+	}
+	if params.mode == "" {
+		params.mode = "asynchronous"
+	}
+	if params.nonce == "" {
+		params.nonce = generateNonce()
+	}
+	if params.lang == "" {
+		params.lang = "en"
+	}
+
+	headers := map[string]string{
+		"x-mesomb-date":          fmt.Sprintf("%d", params.date.UnixMilli()),
+		"x-mesomb-nonce":         params.nonce,
+		"X-Mesomb-OperationMode": params.mode,
+		"accept-language":        params.lang,
+		"X-Mesomb-Application":   params.appId,
+	}
+	var authorization string
+	if params.method != "GET" && len(params.body) > 0 {
+		headers["content-type"] = "application/json"
+	}
+	authorization = buildAuthorization(params.method, params.endpoint, params.nonce, params.service, params.date, headers, params.body, params.keys)
+	headers["Authorization"] = authorization
+
+	if params.txId != "" {
+		headers["X-Mesomb-TrxID"] = params.txId
+	}
+
+	serialized, err := json.Marshal(params.body)
+	if err != nil {
+		return zero, err
+	}
+
+	body := bytes.NewReader(serialized)
+	timeoutCtx, cancel := context.WithTimeout(ctx, params.timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(timeoutCtx, params.method, url, body)
+
+	if err != nil {
+		return zero, err
+	}
+
+	res, err := client.Do(req)
+	if err != nil {
+		return zero, err
+	}
+	defer res.Body.Close()
+	rawBody, err := io.ReadAll(res.Body)
+	if err != nil {
+		return zero, err
+	}
+	if res.StatusCode >= 400 {
+		var errPayload mesombErrorResponse
+		err = json.Unmarshal(rawBody, &errPayload)
+		if err != nil {
+			return zero, err
+		}
+		return zero, fmt.Errorf("%w: %s", ErrMesombRequestFailed, errPayload.Detail)
+	} else {
+		var response T
+		err = json.Unmarshal(rawBody, &response)
+		if err != nil {
+			return zero, err
+		}
+		return response, nil
+	}
+}
+
+func (m *MesombPaymentProcessor) collectFunds(ctx context.Context, params collectFundsParams) (transactionResponse, error) {
 	if params.Body == nil {
 		params.Body = make(map[string]any)
 	}
@@ -113,37 +259,37 @@ func (m *MesombPaymentProcessor) collectFunds(ctx context.Context, params collec
 
 	serialized, err := json.Marshal(params.Body)
 	if err != nil {
-		return mesombCollectResponse{}, err
+		return transactionResponse{}, err
 	}
 	body := bytes.NewReader(serialized)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, body)
 	if err != nil {
-		return mesombCollectResponse{}, err
+		return transactionResponse{}, err
 	}
 
 	res, err := m.client.Do(req)
 	if err != nil {
-		return mesombCollectResponse{}, err
+		return transactionResponse{}, err
 	}
 	defer res.Body.Close()
 	rawBody, err := io.ReadAll(res.Body)
 
 	if err != nil {
-		return mesombCollectResponse{}, err
+		return transactionResponse{}, err
 	}
 
 	if res.StatusCode >= 400 {
 		var errPayload mesombErrorResponse
 		err = json.Unmarshal(rawBody, &errPayload)
 		if err != nil {
-			return mesombCollectResponse{}, err
+			return transactionResponse{}, err
 		}
-		return mesombCollectResponse{}, fmt.Errorf("%w: %s", ErrMesombRequestFailed, errPayload.Detail)
+		return transactionResponse{}, fmt.Errorf("%w: %s", ErrMesombRequestFailed, errPayload.Detail)
 	} else {
-		var response mesombCollectResponse
+		var response transactionResponse
 		err = json.Unmarshal(rawBody, &response)
 		if err != nil {
-			return mesombCollectResponse{}, err
+			return transactionResponse{}, err
 		}
 		return response, nil
 	}

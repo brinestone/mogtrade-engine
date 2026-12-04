@@ -1,0 +1,13 @@
+$kind: collection
+name: Wallet
+description: |-
+  Wallet management endpoints. Each user has two wallet types:
+  - `real`: Real money wallet
+  - `virtual`: Virtual/paper trading wallet (starts with $100,000)
+order: 4000
+auth:
+  - id: 7efd3bcd-c12b-4e7d-a867-390f80226a6b
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{access_token}}"

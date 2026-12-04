@@ -87,6 +87,7 @@ resource Order {
     list: GetOrders
     read: FindOrder
     create: PlaceOrder
+    delete: CancelOrder
     properties: {
         symbol: String
         side: OrderSide
@@ -177,6 +178,24 @@ operation FindOrder {
     ]
 }
 
+@idempotent
+@auth([httpBearerAuth])
+@tags(["Order"])
+@http(method: "DELETE", uri: "/api/v1/orders/{id}", code: 202)
+@documentation("Cancels an open or partially-filled order and refunds held escrow funds for buy orders.")
+operation CancelOrder {
+    input := for Order {
+        @required
+        @httpLabel
+        $id
+    }
+    errors: [
+        NotFoundError
+        UnprocessibleError
+        UnauthorizedError
+    ]
+}
+
 @auth([])
 @readonly
 @tags(["Order"])
@@ -226,10 +245,6 @@ structure SignInOutput {
     @required
     @documentation("The  access token (JWT) granted to the user")
     accessToken: String
-
-    @required
-    @documentation("The refresh token")
-    refreshToken: String
 }
 
 @input
@@ -293,11 +308,6 @@ operation RotateAccessToken {
 
 @input
 structure RotateAccessTokenInput {
-    @required
-    @httpHeader("X-Refresh-Token")
-    @documentation("The refresh token from previous sign in/refresh requests")
-    refreshToken: String
-
     @required
     @documentation("The device id")
     @httpHeader("X-d-Id")

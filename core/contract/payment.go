@@ -27,6 +27,7 @@ const (
 	PaymentStatusSucceeded PaymentStatus = "succeeded"
 	PaymentStatusFailed    PaymentStatus = "failed"
 	PaymentStatusCancelled PaymentStatus = "cancelled"
+	PaymentStatusRefunded  PaymentStatus = "refunded"
 )
 
 // DepositProcessor initiates and queries inbound payments (wallet funding).
@@ -66,6 +67,30 @@ type PayoutResult struct {
 	ProviderRef string
 	Status      PaymentStatus
 	Metadata    map[string]any
+}
+
+// RefundParams contains the inputs for refunding a succeeded deposit payment.
+type RefundParams struct {
+	PaymentID        string
+	ProviderRef      string
+	Amount           decimal.Decimal
+	Currency         string
+	Reason           string
+	IdempotencyToken string
+}
+
+// RefundResult represents the outcome of a provider refund request.
+type RefundResult struct {
+	ID          string
+	ProviderRef string
+	Status      PaymentStatus
+	Amount      decimal.Decimal
+}
+
+// RefundProcessor initiates refunds on external payment providers.
+type RefundProcessor interface {
+	// CreateRefund submits a refund request to the payment provider.
+	CreateRefund(ctx context.Context, p RefundParams) (RefundResult, error)
 }
 
 // WebhookHandler validates and normalizes provider webhook payloads.
