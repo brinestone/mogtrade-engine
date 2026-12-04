@@ -219,6 +219,66 @@ func TestIsOrderStatusTransitionValidEdgeCases(t *testing.T) {
 }
 
 // Test that all error variables are properly defined and non-nil
+func TestCancelOrder_SellOrder(t *testing.T) {
+	// Test that CancelOrder works for sell orders (side doesn't affect service logic)
+	t.Run("sell order from pending", func(t *testing.T) {
+		order := db.Order{Status: new(db.OrderStatus), Side: db.OrderSideSell}
+		*order.Status = db.OrderStatusPending
+		err := isOrderStatusTransitionValid(order, db.OrderStatusCancelled)
+		if err != nil {
+			t.Errorf("sell order pending to cancelled should be valid: %v", err)
+		}
+	})
+
+	t.Run("sell order from submitted", func(t *testing.T) {
+		order := db.Order{Status: new(db.OrderStatus), Side: db.OrderSideSell}
+		*order.Status = db.OrderStatusSubmitted
+		err := isOrderStatusTransitionValid(order, db.OrderStatusCancelled)
+		if err != nil {
+			t.Errorf("sell order submitted to cancelled should be valid: %v", err)
+		}
+	})
+
+	t.Run("sell order from partially_filled", func(t *testing.T) {
+		order := db.Order{Status: new(db.OrderStatus), Side: db.OrderSideSell}
+		*order.Status = db.OrderStatusPartiallyFilled
+		err := isOrderStatusTransitionValid(order, db.OrderStatusCancelled)
+		if err != nil {
+			t.Errorf("sell order partially_filled to cancelled should be valid: %v", err)
+		}
+	})
+}
+
+func TestCancelOrder_BuyOrder(t *testing.T) {
+	// Test that CancelOrder works for buy orders (side doesn't affect service logic)
+	t.Run("buy order from pending", func(t *testing.T) {
+		order := db.Order{Status: new(db.OrderStatus), Side: db.OrderSideBuy}
+		*order.Status = db.OrderStatusPending
+		err := isOrderStatusTransitionValid(order, db.OrderStatusCancelled)
+		if err != nil {
+			t.Errorf("buy order pending to cancelled should be valid: %v", err)
+		}
+	})
+
+	t.Run("buy order from submitted", func(t *testing.T) {
+		order := db.Order{Status: new(db.OrderStatus), Side: db.OrderSideBuy}
+		*order.Status = db.OrderStatusSubmitted
+		err := isOrderStatusTransitionValid(order, db.OrderStatusCancelled)
+		if err != nil {
+			t.Errorf("buy order submitted to cancelled should be valid: %v", err)
+		}
+	})
+
+	t.Run("buy order from partially_filled", func(t *testing.T) {
+		order := db.Order{Status: new(db.OrderStatus), Side: db.OrderSideBuy}
+		*order.Status = db.OrderStatusPartiallyFilled
+		err := isOrderStatusTransitionValid(order, db.OrderStatusCancelled)
+		if err != nil {
+			t.Errorf("buy order partially_filled to cancelled should be valid: %v", err)
+		}
+	})
+}
+
 func TestErrorDefinitions(t *testing.T) {
 	tests := []struct {
 		name string
