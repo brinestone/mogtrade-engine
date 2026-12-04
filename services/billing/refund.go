@@ -18,11 +18,12 @@ var (
 	ErrInvalidRefundAmount    = errors.New("refund amount must be positive and not exceed original amount")
 )
 
-// RefundService handles refunds for external payments
+// RefundService handles external payment refunds for WITHDRAWALS/PAYOUTS
+// NOT for order cancellations - those are internal wallet transfers
 type RefundService struct {
-	repo            *db.Queries
+	repo             *db.Queries
 	processorFactory *payments.RefundProcessorFactory
-	idGenerator     contract.IdFactory
+	idGenerator      contract.IdFactory
 }
 
 func NewRefundService(repo *db.Queries, processorFactory *payments.RefundProcessorFactory, idGenerator contract.IdFactory) *RefundService {
@@ -33,10 +34,10 @@ func NewRefundService(repo *db.Queries, processorFactory *payments.RefundProcess
 	}
 }
 
-// RefundParams contains the inputs for processing a refund
+// RefundParams contains the inputs for processing an external refund (payout/withdrawal)
 type RefundParams struct {
-	PaymentID        string          // Our internal payment ID
-	Provider         string          // Payment provider (stripe, paystack, internal, etc.)
+	PaymentID        string          // Our internal payment ID (the original deposit)
+	Provider         string          // Payment provider (stripe, paystack, etc.)
 	Amount           decimal.Decimal // Amount to refund (can be partial)
 	Reason           string          // Reason for refund
 	IdempotencyToken string          // Idempotency key for retry safety
@@ -52,7 +53,9 @@ type RefundResult struct {
 	ProviderData map[string]any
 }
 
-// ProcessRefund processes a refund for an external payment
+// ProcessRefund processes an external payment refund (for WITHDRAWALS/PAYOUTS)
+// This is used when a user wants to withdraw funds from their wallet to their original payment method
+// NOT for order cancellations - those are internal wallet transfers (system wallet → user wallet)
 func (s *RefundService) ProcessRefund(ctx context.Context, params RefundParams) (RefundResult, error) {
 	// Validate inputs
 	if params.Amount.LessThanOrEqual(decimal.Zero) {
@@ -65,9 +68,14 @@ func (s *RefundService) ProcessRefund(ctx context.Context, params RefundParams) 
 		return RefundResult{}, fmt.Errorf("failed to find payment: %w", err)
 	}
 
-	// Verify payment can be refunded
+	// Verify payment can be refunded (must be a succeeded deposit)
 	if payment.Status != db.PaymentStatusSucceeded {
 		return RefundResult{}, ErrPaymentNotSucceeded
+	}
+
+	// Verify it's a deposit (not a payout)
+	if payment.Direction != db.PaymentDirectionDeposit {
+		return RefundResult{}, fmt.Errorf("can only refund deposits, not %s", payment.Direction)
 	}
 
 	if params.Amount.GreaterThan(payment.Amount) {
@@ -147,39 +155,4 @@ func (s *RefundService) ProcessRefund(ctx context.Context, params RefundParams) 
 		Status:       providerResult.Status,
 		Amount:       params.Amount,
 	}, nil
-}
-
-// ProcessOrderCancellationRefund handles refund when an order is cancelled
-// This is called from the order controller after cancelling an order
-func (s *RefundService) ProcessOrderCancellationRefund(ctx context.Context, orderID, userID string, amount decimal.Decimal, currency, provider string) (RefundResult, error) {
-	// Find the payment associated with this order
-	// This requires a payment with order_id in metadata
-	orderIDBytes, err := json.Marshal(orderID)
-	if err != nil {
-		return RefundResult{}, fmt.Errorf("failed to marshal order ID: %w", err)
-	}
-
-	payment, err := s.repo.FindPaymentByOrderReference(ctx, orderIDBytes)
-	if err != nil {
-		// No external payment found, refund handled by wallet system
-		return RefundResult{}, nil
-	}
-
-	if amount.GreaterThan(payment.Amount) {
-		return RefundResult{}, ErrInvalidRefundAmount
-	}
-
-	idempotencyToken := fmt.Sprintf("cancel-refund-%s", orderID)
-
-	return s.ProcessRefund(ctx, RefundParams{
-		PaymentID:        payment.ID,
-		Provider:         provider,
-		Amount:           amount,
-		Reason:           "Order cancelled",
-		IdempotencyToken: idempotencyToken,
-		Metadata: map[string]any{
-			"order_id": orderID,
-			"user_id":  userID,
-		},
-	})
 }
