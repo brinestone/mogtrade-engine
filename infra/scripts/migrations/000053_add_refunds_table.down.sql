@@ -1,4 +1,3 @@
--- +goose Down
 DROP TABLE IF EXISTS refunds;
 -- Note: Cannot remove enum value 'refunded' in PostgreSQL
 -- ALTER TYPE payment_status RENAME TO payment_status_old;

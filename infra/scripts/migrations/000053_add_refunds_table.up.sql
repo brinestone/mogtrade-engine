@@ -1,4 +1,3 @@
--- +goose Up
 ALTER TYPE payment_status ADD VALUE IF NOT EXISTS 'refunded';
 
 CREATE TABLE refunds (
@@ -18,6 +17,3 @@ CREATE TABLE refunds (
 );
 CREATE INDEX idx_refunds_payment ON refunds(payment_id);
 CREATE INDEX idx_refunds_status ON refunds(status);
-
--- +goose Down
-DROP TABLE IF EXISTS refunds;

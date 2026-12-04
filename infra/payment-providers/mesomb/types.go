@@ -9,6 +9,17 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+type refundParams struct {
+	mesombRefundRequest
+	TransactionId string
+}
+type mesombRefundRequest struct {
+	Amount     decimal.NullDecimal `json:"amount"`
+	Nonce      string              `json:"nonce"`
+	Conversion bool                `json:"conversion"`
+	Currency   string              `json:"currency"`
+}
+
 type DepositParams struct {
 	Amount           decimal.Decimal `json:"amount"`
 	Service          ServiceType     `json:"service"`
@@ -164,7 +175,7 @@ type mesombTransaction struct {
 	Name      string          `json:"name"`
 }
 
-type mesombCollectResponse struct {
+type transactionResponse struct {
 	Message     string            `json:"message"`
 	Success     bool              `json:"success"`
 	Redirect    string            `json:"redirect"`

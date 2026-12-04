@@ -45,6 +45,7 @@ The following files/directories should not be accessed at all costs
 - Generated identifiers are ULID values.
 - Use the `contract.IdGeneratorFunc` function for creating IDs
 - Use golang-migrate to generate the files for migration schemas. All schemas should be under the `infra/scripts/migrations` directory and must be in sequence. Here is an example command `migrate create -ext sql -dir infra/scripts/migrations -seq migration-name`
+- Never use goose conventions in migration scripts. Up migration scripts should be in the `<version_identifier>.up.sql` script and the down scripts should be in the `<version_identifier>.down.sql` fil for a particular migration. For example, for the migration with version 5 and name `some_identifier_name` there would be migration files as follows: `000005_some_identifier_name.up.sql` and `000005_some_identifier_name.down.sql`. Again, ALWAYS put the down script in the `*.down.sql` file and the up script in the `*.up.sql` file. NEVER USE GOOSE conventions!
 
 ### Branch Naming Convention
 
