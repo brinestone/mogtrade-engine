@@ -50,6 +50,9 @@ func MountApiV1(ctx context.Context, r *gin.RouterGroup) error {
 	ioc.Invoke(ctx, func(c *controller.Payments) {
 		c.MountV1(router)
 	})
+	ioc.Invoke(ctx, func(c *controller.Portfolio) {
+		c.MountV1(ctx, router)
+	})
 
 	mountHealth(router)
 	return nil
@@ -69,6 +72,7 @@ func SetupControllers() error {
 	ioc.Factory(controller.NewWalletsController, true)
 	ioc.Factory(controller.NewUserController, true)
 	ioc.Factory(controller.NewPaymentsController, true)
+	ioc.Factory(controller.NewPortfolioController, true)
 	return nil
 }
 

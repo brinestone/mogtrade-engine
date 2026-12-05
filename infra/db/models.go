@@ -661,6 +661,20 @@ type Execution struct {
 	WalletsType             WalletType
 }
 
+type Holding struct {
+	ID               string
+	UserID           string
+	Symbol           string
+	Asset            string
+	QuoteCurrency    string
+	Quantity         decimal.Decimal
+	AverageCostBasis decimal.Decimal
+	TotalCostBasis   decimal.Decimal
+	RealizedPnl      decimal.Decimal
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
 type Order struct {
 	UserID         *string
 	Symbol         string

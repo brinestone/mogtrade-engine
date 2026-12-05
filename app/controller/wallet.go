@@ -11,6 +11,7 @@ import (
 	"github.com/brinestone/mogtrade/infra/db"
 	"github.com/brinestone/mogtrade/services/auth"
 	"github.com/brinestone/mogtrade/services/billing"
+	"github.com/brinestone/mogtrade/services/holdings"
 	"github.com/brinestone/mogtrade/services/matching"
 	"github.com/brinestone/mogtrade/web/helpers"
 	httppayloads "github.com/brinestone/mogtrade/web/payloads/http"
@@ -183,6 +184,7 @@ func (w *Wallets) handleOnExecutionFilled(ctx context.Context, ch <-chan contrac
 					return err
 				}
 
+				// Record wallet payout (funds to ask wallet)
 				err = billing.RecordWalletTransaction(ctx, q, billing.RecordWalletTransactionParams{
 					Id:               txId,
 					Src:              new(helpers.GetSystemWalletByType(ex.WalletsType)),
@@ -208,6 +210,41 @@ func (w *Wallets) handleOnExecutionFilled(ctx context.Context, ch <-chan contrac
 				if err != nil {
 					return err
 				}
+
+				// Update holdings for both bid (buyer) and ask (seller)
+					// Parse symbol into asset and quote currency (e.g., "BTC-USD" -> asset="BTC", quote="USD")
+					asset, quote := parseSymbol(ex.Symbol)
+
+					// Update holdings for buyer (bid side) - they receive the asset
+					if ex.Bid != nil {
+						err = holdings.UpdateOnBuyFill(ctx, q, *ex.Bid, holdings.UpdateOnBuyFillParams{
+							Symbol:        ex.Symbol,
+							Asset:         asset,
+							QuoteCurrency: quote,
+							Quantity:      ex.MatchQuantity,
+							Price:         ex.BidPrice,
+							ExchangeRate:  ex.BidExchangeRateSnapshot,
+						})
+						if err != nil {
+							w.logger.Error("could not update holdings for buyer", "execution", event.ExecutionId, "bid", *ex.Bid, "err", err.Error())
+							return err
+						}
+					}
+
+					// Update holdings for seller (ask side) - they sell the asset
+					if ex.Ask != nil {
+						err = holdings.UpdateOnSellFill(ctx, q, *ex.Ask, holdings.UpdateOnSellFillParams{
+							Symbol:       ex.Symbol,
+							Quantity:     ex.MatchQuantity,
+							Price:        ex.AskPrice,
+							ExchangeRate: ex.AskExchangeRateSnapshot,
+						})
+						if err != nil {
+							w.logger.Error("could not update holdings for seller", "execution", event.ExecutionId, "ask", *ex.Ask, "err", err.Error())
+							return err
+						}
+					}
+
 				return nil
 			})
 
@@ -218,6 +255,15 @@ func (w *Wallets) handleOnExecutionFilled(ctx context.Context, ch <-chan contrac
 			}
 		}
 	}
+}
+
+// parseSymbol splits a symbol like "BTC-USD" into asset ("BTC") and quote currency ("USD")
+func parseSymbol(symbol string) (asset, quote string) {
+	parts := strings.Split(symbol, "-")
+	if len(parts) == 2 {
+		return parts[0], parts[1]
+	}
+	return symbol, "USD"
 }
 
 func (w *Wallets) subscribeToEventsV1(ctx context.Context) {

@@ -147,13 +147,13 @@ SELECT
     h.realized_pnl,
     h.created_at,
     h.updated_at,
-    COALESCE(m.close, 0) as current_price,
-    (h.quantity * COALESCE(m.close, 0)) as current_value,
-    (h.quantity * COALESCE(m.close, 0)) - h.total_cost_basis as unrealized_pnl,
-    h.realized_pnl + ((h.quantity * COALESCE(m.close, 0)) - h.total_cost_basis) as total_pnl,
+    COALESCE(m.close, 0)::numeric as current_price,
+    (h.quantity * COALESCE(m.close, 0))::numeric as current_value,
+    ((h.quantity * COALESCE(m.close, 0)) - h.total_cost_basis)::numeric as unrealized_pnl,
+    (h.realized_pnl + ((h.quantity * COALESCE(m.close, 0)) - h.total_cost_basis))::numeric as total_pnl,
     CASE WHEN h.total_cost_basis > 0
-         THEN ((h.quantity * COALESCE(m.close, 0)) - h.total_cost_basis + h.realized_pnl) / h.total_cost_basis * 100
-         ELSE 0 END as return_pct
+         THEN (((h.quantity * COALESCE(m.close, 0)) - h.total_cost_basis + h.realized_pnl) / h.total_cost_basis * 100)::numeric
+         ELSE 0::numeric END as return_pct
 FROM holdings h
 LEFT JOIN ohlcv_1h m ON m.symbol = h.symbol
 WHERE h.user_id = $1 AND h.quantity > 0
@@ -172,11 +172,11 @@ type GetHoldingsWithPricesRow struct {
 	RealizedPnl      decimal.Decimal
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
-	CurrentPrice     interface{}
-	CurrentValue     int32
-	UnrealizedPnl    int32
-	TotalPnl         int32
-	ReturnPct        int32
+	CurrentPrice     decimal.Decimal
+	CurrentValue     decimal.Decimal
+	UnrealizedPnl    decimal.Decimal
+	TotalPnl         decimal.Decimal
+	ReturnPct        decimal.Decimal
 }
 
 func (q *Queries) GetHoldingsWithPrices(ctx context.Context, userID string) ([]GetHoldingsWithPricesRow, error) {
