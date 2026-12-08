@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -125,16 +126,38 @@ func (w *Wallets) createUserWallets(c *gin.Context) error {
 	}
 
 	w.logger.Info("created user wallet", "uid", helpers.GetCurrentUserId(c), "type", db.WalletTypeVirtual)
+
+	// Get user's preferred currency from prefs
+	userId := helpers.GetCurrentUserId(c)
+	user, err := repo.FindUserById(c.Request.Context(), userId)
+	var currency = "USD" // default
+	if err == nil {
+		var prefs map[string]any
+		if err := json.Unmarshal(user.Prefs, &prefs); err == nil {
+			if c, ok := prefs["currency"].(string); ok && c != "" {
+				currency = c
+			}
+		}
+	}
+
 	txId := w.idGenerator()
-	exr, err := helpers.GetDefaultExchangeRateDecimalFor(c, "USD")
+	exr, err := helpers.GetDefaultExchangeRateDecimalFor(c, currency)
+	if err != nil {
+		w.logger.Warn("could not get exchange rate for currency, falling back to USD", "currency", currency, "err", err.Error())
+		currency = "USD"
+		exr, err = helpers.GetDefaultExchangeRateDecimalFor(c, "USD")
+		if err != nil {
+			return err
+		}
+	}
 	err = billing.RecordWalletTransaction(c.Request.Context(), repo, billing.RecordWalletTransactionParams{
 		Id:               txId,
 		Dest:             &virtualId,
 		Intent:           "Initial deposit",
 		IdempotencyToken: w.idGenerator(),
-		DoneBy:           helpers.GetCurrentUserId(c),
+		DoneBy:           userId,
 		TracingId:        w.idGenerator(),
-		Currency:         "USD", // TODO: Get from user prefs
+		Currency:         currency,
 		ExchangeRate:     exr[0],
 		Value:            w.vStartingBalance.Mul(exr[0]),
 		Src:              nil,
