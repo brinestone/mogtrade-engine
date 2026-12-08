@@ -4,120 +4,90 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/jackc/pgconn"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
+	"github.com/fergusstrange/embedded-postgres/v2/eptest"
+	postgres "github.com/fergusstrange/embedded-postgres/v2"
+	"log/slog"
 )
 
-// TestPostgres wraps a PostgreSQL testcontainer with helper methods for MogTrade tests
+// TestPostgres wraps embedded-postgres with MogTrade helpers
 type TestPostgres struct {
-	Container *postgres.PostgresContainer
-	Pool      *pgxpool.Pool
-	URL       string
+	Instance       *postgres.EmbeddedPostgres
+	Pool           *pgxpool.Pool
+	URL            string
 	migrationsPath string
 }
 
-// TestPostgresConfig holds configuration for the test database
+// TestPostgresConfig mirrors the old config for compatibility
 type TestPostgresConfig struct {
-	// Image is the PostgreSQL Docker image to use
-	Image string
-	// Database name
-	Database string
-	// Username for the database
-	Username string
-	// Password for the database
-	Password string
-	// MigrationsPath is the path to migration files (relative to project root)
+	Database       string
+	Username       string
+	Password       string
 	MigrationsPath string
-	// Extensions to enable (e.g., "uuid-ossp", "pgvector")
-	Extensions []string
-	// StartupTimeout for container readiness
+	Extensions     []string
 	StartupTimeout time.Duration
+	PostgresVersion postgres.PostgresVersion // e.g., postgres.V16
 }
 
-// DefaultTestPostgresConfig returns sensible defaults for MogTrade
 func DefaultTestPostgresConfig() TestPostgresConfig {
 	return TestPostgresConfig{
-		Image:          "postgres:16-alpine",
-		Database:       "mogtrade_test",
-		Username:       "testuser",
-		Password:       "testpass",
-		MigrationsPath: "infra/scripts/migrations",
-		Extensions:     []string{"uuid-ossp"},
-		StartupTimeout: 30 * time.Second,
+		Database:        "mogtrade_test",
+		Username:        "testuser",
+		Password:        "testpass",
+		MigrationsPath:  "infra/scripts/migrations",
+		Extensions:      []string{"uuid-ossp"},
+		StartupTimeout:  5 * time.Minute, // First run needs download time (~100MB)
+		PostgresVersion: postgres.V16,     // Pins 16.15.1
 	}
 }
 
-// NewTestPostgres creates a new PostgreSQL testcontainer with default config
-// Call this once per test package (in TestMain) or per test for full isolation
+// NewTestPostgres creates a test-scoped PostgreSQL instance using embedded-postgres
 func NewTestPostgres(ctx context.Context, t *testing.T) *TestPostgres {
 	t.Helper()
 	return NewTestPostgresWithConfig(ctx, t, DefaultTestPostgresConfig())
 }
 
-// NewTestPostgresWithConfig creates a new PostgreSQL testcontainer with custom config
+// NewTestPostgresWithConfig creates a test-scoped PostgreSQL with custom config
 func NewTestPostgresWithConfig(ctx context.Context, t *testing.T, cfg TestPostgresConfig) *TestPostgres {
 	t.Helper()
 
-	// Find project root to resolve migrations path
+	// Resolve migrations path
 	projectRoot := findProjectRoot(t)
 	migrationsAbsPath := filepath.Join(projectRoot, cfg.MigrationsPath)
-
 	if _, err := os.Stat(migrationsAbsPath); os.IsNotExist(err) {
 		t.Fatalf("migrations path not found: %s (project root: %s)", migrationsAbsPath, projectRoot)
 	}
 
-	// Build postgres.Run options
-	opts := []testcontainers.ContainerCustomizer{
-		postgres.WithDatabase(cfg.Database),
-		postgres.WithUsername(cfg.Username),
-		postgres.WithPassword(cfg.Password),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").
-				WithOccurrence(2).
-				WithStartupTimeout(cfg.StartupTimeout),
-		),
-	}
+	// Build embedded-postgres config
+	epCfg := postgres.DefaultConfig().
+		Version(cfg.PostgresVersion).
+		Port(0). // Auto-assign free port for parallel tests
+		Database(cfg.Database).
+		Username(cfg.Username).
+		Password(cfg.Password).
+		StartTimeout(cfg.StartupTimeout)
 
-	// Add init script for extensions if specified
-	if len(cfg.Extensions) > 0 {
-		initSQL := buildExtensionsInitSQL(cfg.Extensions)
-		opts = append(opts, postgres.WithInitScripts(
-			initSQL,
-		))
-	}
+	// Start instance with test-scoped lifecycle (auto-cleanup via t.Cleanup)
+	instance := eptest.Start(t, epCfg)
+	connURL := instance.ConnectionURL() // postgres://user:pass@localhost:port/db
 
-	pgContainer, err := postgres.Run(ctx, cfg.Image, opts...)
-	if err != nil {
-		t.Fatalf("failed to start postgres container: %v", err)
-	}
-
-	// Get connection string
-	connStr, err := pgContainer.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatalf("failed to get connection string: %v", err)
-	}
-
-	// Create pgx pool with test-appropriate settings
-	poolConfig, err := pgxpool.ParseConfig(connStr)
+	// Create pgx pool
+	poolConfig, err := pgxpool.ParseConfig(connURL)
 	if err != nil {
 		t.Fatalf("failed to parse connection string: %v", err)
 	}
-
-	// Optimize pool for tests
 	poolConfig.MaxConns = 10
 	poolConfig.MinConns = 0
 	poolConfig.MaxConnLifetime = time.Hour
@@ -128,86 +98,97 @@ func NewTestPostgresWithConfig(ctx context.Context, t *testing.T, cfg TestPostgr
 	if err != nil {
 		t.Fatalf("failed to create pgx pool: %v", err)
 	}
-
-	// Verify connection
 	if err := pool.Ping(ctx); err != nil {
 		t.Fatalf("failed to ping database: %v", err)
 	}
 
 	tp := &TestPostgres{
-		Container:        pgContainer,
-		Pool:             pool,
-		URL:              connStr,
-		migrationsPath:   migrationsAbsPath,
+		Instance:        instance,
+		Pool:            pool,
+		URL:             connURL,
+		migrationsPath:  migrationsAbsPath,
 	}
 
 	// Run migrations
-	if err := tp.RunMigrations(ctx); err != nil {
+	if err := tp.RunMigrations(ctx, t); err != nil {
 		tp.Close(ctx)
 		t.Fatalf("failed to run migrations: %v", err)
 	}
 
-	// Register cleanup
-	t.Cleanup(func() {
-		tp.Close(ctx)
-	})
-
 	return tp
 }
 
-// buildExtensionsInitSQL creates SQL to enable required extensions
-func buildExtensionsInitSQL(extensions []string) string {
-	var stmts []string
-	for _, ext := range extensions {
-		stmts = append(stmts, fmt.Sprintf("CREATE EXTENSION IF NOT EXISTS \"%s\";", ext))
-	}
-	return join(stmts, "\n")
-}
-
-func join(strs []string, sep string) string {
-	if len(strs) == 0 {
-		return ""
-	}
-	result := strs[0]
-	for _, s := range strs[1:] {
-		result += sep + s
-	}
-	return result
-}
-
 // RunMigrations runs all database migrations using golang-migrate
-func (tp *TestPostgres) RunMigrations(ctx context.Context) error {
-	migrationsURL := fmt.Sprintf("file://%s", tp.migrationsPath)
-	dbURL := tp.URL
+func (tp *TestPostgres) RunMigrations(ctx context.Context, t *testing.T) error {
+	// golang-migrate pgx/v5 driver expects "postgres" scheme, not "postgresql"
+	// Convert the URL scheme
+	migrateURL := strings.Replace(tp.URL, "postgresql://", "postgres://", 1)
 
-	m, err := migrate.New(migrationsURL, dbURL)
+	// Use a test-specific migrations path that excludes timescaledb extension
+	// The embedded-postgres distribution doesn't include timescaledb
+testMigrationsPath := filepath.Join(filepath.Dir(tp.migrationsPath), "test_migrations")
+	if _, err := os.Stat(testMigrationsPath); os.IsNotExist(err) {
+		// Fallback: create test migrations on the fly by filtering out timescaledb
+		testMigrationsPath = tp.createTestMigrations(t)
+	}
+
+	m, err := migrate.New(
+		fmt.Sprintf("file://%s", filepath.ToSlash(testMigrationsPath)),
+		migrateURL,
+	)
 	if err != nil {
 		return fmt.Errorf("failed to create migrate instance: %w", err)
 	}
-
 	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
 		return fmt.Errorf("failed to run migrations: %w", err)
 	}
-
 	return nil
 }
 
-// Close terminates the container and pool
+// createTestMigrations creates a test-specific migrations directory
+// by copying all migrations except timescaledb-dependent ones
+func (tp *TestPostgres) createTestMigrations(t *testing.T) string {
+	t.Helper()
+	testDir := t.TempDir()
+	entries, err := os.ReadDir(tp.migrationsPath)
+	if err != nil {
+		t.Fatalf("failed to read migrations dir: %v", err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		// Skip migrations that depend on TimescaleDB
+		if strings.HasPrefix(name, "000000_") || // timescaledb extension
+			strings.HasPrefix(name, "000007_") || // ohlcv table with create_hypertable
+			strings.HasPrefix(name, "000008_") { // ohlcv view (may depend on hypertable)
+			continue
+		}
+		src := filepath.Join(tp.migrationsPath, name)
+		dst := filepath.Join(testDir, name)
+		content, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatalf("failed to read migration %s: %v", name, err)
+		}
+		if err := os.WriteFile(dst, content, 0644); err != nil {
+			t.Fatalf("failed to write test migration %s: %v", name, err)
+		}
+	}
+	return testDir
+}
+
+// Close terminates the pool and PostgreSQL instance
 func (tp *TestPostgres) Close(ctx context.Context) {
 	if tp.Pool != nil {
 		tp.Pool.Close()
 	}
-	if tp.Container != nil {
-		_ = tp.Container.Terminate(ctx)
+	if tp.Instance != nil {
+		tp.Instance.Close() // Idempotent; stops PostgreSQL
 	}
 }
 
 // DSN returns the PostgreSQL connection string
-func (tp *TestPostgres) DSN() string {
-	return tp.URL
-}
+func (tp *TestPostgres) DSN() string { return tp.URL }
 
-// ExecContext executes a query directly on the pool (for test setup)
+// ExecContext executes a query directly on the pool
 func (tp *TestPostgres) ExecContext(ctx context.Context, query string, args ...any) (int64, error) {
 	ct, err := tp.Pool.Exec(ctx, query, args...)
 	if err != nil {
@@ -227,22 +208,17 @@ func (tp *TestPostgres) QueryRowContext(ctx context.Context, query string, args 
 }
 
 // WithTransaction runs a function within a transaction and rolls back afterward
-// Use this for test isolation - each test gets a clean slate
 func (tp *TestPostgres) WithTransaction(ctx context.Context, t *testing.T, fn func(pgx.Tx) error) {
 	t.Helper()
-
 	tx, err := tp.Pool.Begin(ctx)
 	if err != nil {
 		t.Fatalf("failed to begin transaction: %v", err)
 	}
-
-	// Defer rollback - if test calls tx.Commit(), rollback is no-op
 	defer func() {
 		if err := tx.Rollback(ctx); err != nil && err != sql.ErrTxDone {
 			t.Logf("transaction rollback error (expected if committed): %v", err)
 		}
 	}()
-
 	if err := fn(tx); err != nil {
 		t.Fatalf("transaction function failed: %v", err)
 	}
@@ -251,24 +227,19 @@ func (tp *TestPostgres) WithTransaction(ctx context.Context, t *testing.T, fn fu
 // findProjectRoot locates the project root by looking for go.work
 func findProjectRoot(t *testing.T) string {
 	t.Helper()
-
 	_, filename, _, _ := runtime.Caller(0)
 	dir := filepath.Dir(filename)
-
 	for i := 0; i < 5; i++ {
 		if _, err := os.Stat(filepath.Join(dir, "go.work")); err == nil {
 			return dir
 		}
 		dir = filepath.Dir(dir)
 	}
-
-	// Fallback: try current working directory
 	if cwd, err := os.Getwd(); err == nil {
 		if _, err := os.Stat(filepath.Join(cwd, "go.work")); err == nil {
 			return cwd
 		}
 	}
-
 	t.Fatalf("could not find project root (go.work)")
 	return ""
 }

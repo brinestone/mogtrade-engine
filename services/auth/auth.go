@@ -69,7 +69,20 @@ var (
 	ErrVerificationNotFound = errors.New("verification not found or is used")
 )
 
-func FinishPasswordReset(ctx context.Context, q *db.Queries, p FinishPasswordResetParams) error {
+// Querier extends the base Querier with additional methods for auth.go
+// This is kept separate to avoid circular dependencies
+type Querier interface {
+	FindUserByEmail(ctx context.Context, email string) (db.User, error)
+	CreateVerification(ctx context.Context, params db.CreateVerificationParams) error
+	GetPrimedVerificationByToken(ctx context.Context, token string) (db.GetPrimedVerificationByTokenRow, error)
+	UnusedVerificationExistsByToken(ctx context.Context, token string) (bool, error)
+	PrimeVerification(ctx context.Context, token string) error
+	MarkVerificationUsed(ctx context.Context, token string) error
+	CredentialAccountExistsByIdentifier(ctx context.Context, identifier string) (bool, error)
+	SetUserCredentialPassword(ctx context.Context, params db.SetUserCredentialPasswordParams) error
+}
+
+func FinishPasswordReset(ctx context.Context, q Querier, p FinishPasswordResetParams) error {
 	v, err := q.GetPrimedVerificationByToken(ctx, p.VerificationToken)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -103,7 +116,7 @@ func FinishPasswordReset(ctx context.Context, q *db.Queries, p FinishPasswordRes
 	})
 }
 
-func PrimeVerification(ctx context.Context, q *db.Queries, token string) error {
+func PrimeVerification(ctx context.Context, q Querier, token string) error {
 	exists, err := q.UnusedVerificationExistsByToken(ctx, token)
 	if err != nil {
 		return err

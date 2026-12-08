@@ -8,6 +8,7 @@ import (
 	"github.com/brinestone/mogtrade/services/orders"
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
+	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 )
 
 // TestOrderCancellationIntegration_Testcontainers runs integration tests using Testcontainers
