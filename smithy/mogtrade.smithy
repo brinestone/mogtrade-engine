@@ -52,6 +52,8 @@ service Api {
         BeginKycVerification
         ApproveKyc
         RejectKyc
+        GetUserPreferences
+        UpdateUserPreferences
     ]
     resources: [
         Order
@@ -701,6 +703,83 @@ structure RejectKycInput {
     @required
     @documentation("Human-readable reason for the rejection")
     reason: String
+}
+
+// ── User Preferences ───────────────────────────────────────────────────────
+
+@readonly
+@tags(["User"])
+@auth([httpBearerAuth])
+@http(method: "GET", uri: "/api/v1/user/preferences")
+operation GetUserPreferences {
+    output: GetUserPreferencesOutput
+    errors: [
+        UnauthorizedError
+    ]
+}
+
+@output
+structure GetUserPreferencesOutput {
+    @required
+    preferences: UserPreferences
+}
+
+@tags(["User"])
+@auth([httpBearerAuth])
+@http(method: "PUT", uri: "/api/v1/user/preferences")
+operation UpdateUserPreferences {
+    input: UpdateUserPreferencesInput
+    output: UpdateUserPreferencesOutput
+    errors: [
+        UnauthorizedError
+        ValidationError
+    ]
+}
+
+@input
+structure UpdateUserPreferencesInput {
+    @documentation("Preferred language code (e.g., 'en', 'es', 'zh')")
+    language: String
+
+    @documentation("UI theme preference: 'light', 'dark', or 'system'")
+    theme: String
+
+    @documentation("IANA timezone identifier (e.g., 'UTC', 'America/New_York')")
+    timezone: String
+
+    @documentation("Date format string (e.g., 'YYYY-MM-DD', 'MM/DD/YYYY')")
+    dateFormat: String
+
+    @documentation("Default currency code (e.g., 'USD', 'EUR')")
+    currency: String
+}
+
+@output
+structure UpdateUserPreferencesOutput {
+    @required
+    preferences: UserPreferences
+}
+
+structure UserPreferences {
+    @required
+    @documentation("Preferred language code (e.g., 'en', 'es', 'zh')")
+    language: String
+
+    @required
+    @documentation("UI theme preference: 'light', 'dark', or 'system'")
+    theme: String
+
+    @required
+    @documentation("IANA timezone identifier (e.g., 'UTC', 'America/New_York')")
+    timezone: String
+
+    @required
+    @documentation("Date format string (e.g., 'YYYY-MM-DD', 'MM/DD/YYYY')")
+    dateFormat: String
+
+    @required
+    @documentation("Default currency code (e.g., 'USD', 'EUR')")
+    currency: String
 }
 
 // ── Shared utility types ───────────────────────────────────────────────────
