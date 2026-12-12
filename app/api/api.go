@@ -5,9 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-playground/validator/v10"
+	_ "embed"
 
 	"github.com/brinestone/mogtrade/web/controller"
+	"github.com/brinestone/mogtrade/web/helpers"
 	"github.com/brinestone/mogtrade/web/middleware"
 	"github.com/brinestone/mogtrade/web/validators"
 	"github.com/danielkov/gin-helmet/ginhelmet"
@@ -15,6 +16,7 @@ import (
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
+	"github.com/go-playground/validator/v10"
 	"go-slim.dev/ioc"
 )
 
@@ -40,7 +42,7 @@ func MountApiV1(ctx context.Context, r *gin.RouterGroup) error {
 	ioc.Invoke(ctx, func(c *controller.Wallets) {
 		c.MountV1(ctx, router)
 	})
-	ioc.Invoke(ctx, func(c *controller.User) {
+	ioc.Invoke(ctx, func(c *controller.Prefs) {
 		c.MountV1(router)
 	})
 	ioc.Invoke(ctx, func(c *controller.Market) {
@@ -54,8 +56,25 @@ func MountApiV1(ctx context.Context, r *gin.RouterGroup) error {
 		c.MountV1(ctx, router)
 	})
 
+	ioc.Invoke(ctx, func(c *controller.Stats) {
+		c.MountV1(router)
+	})
+
+	if helpers.IsDevelopment() {
+		mountDocs(router)
+	}
 	mountHealth(router)
 	return nil
+}
+
+//go:embed assets/openapi.json
+var docs []byte
+
+func mountDocs(r *gin.RouterGroup) {
+	// Serve the OpenAPI JSON file for API documentation
+	r.GET("/docs", func(c *gin.Context) {
+		c.Data(http.StatusOK, "application/json", docs)
+	})
 }
 
 func mountHealth(r *gin.RouterGroup) {
@@ -70,9 +89,10 @@ func SetupControllers() error {
 	ioc.Factory(controller.NewOrdersController, true)
 	ioc.Factory(controller.NewAuthController, true)
 	ioc.Factory(controller.NewWalletsController, true)
-	ioc.Factory(controller.NewUserController, true)
+	ioc.Factory(controller.NewPrefsController, true)
 	ioc.Factory(controller.NewPaymentsController, true)
 	ioc.Factory(controller.NewPortfolioController, true)
+	ioc.Factory(controller.NewStatsController, true)
 	return nil
 }
 

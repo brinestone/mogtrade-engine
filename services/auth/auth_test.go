@@ -92,11 +92,11 @@ func TestGenerateAuthTokenPairs(t *testing.T) {
 	encoder := &MockTokenEncoder{}
 
 	user := db.User{
-		ID:             "user-123",
-		Name:           "Test User",
-		Email:          "test@example.com",
-		Image:          nil,
-		EmailVerified:  true,
+		ID:            "user-123",
+		Name:          "Test User",
+		Email:         "test@example.com",
+		Image:         nil,
+		EmailVerified: true,
 	}
 
 	kycStatus := contract.KYCVerified
@@ -126,16 +126,16 @@ func TestGenerateAuthTokenPairsWithDifferentKYCStatuses(t *testing.T) {
 	encoder := &MockTokenEncoder{}
 
 	user := db.User{
-		ID:             "user-456",
-		Name:           "Another User",
-		Email:          "another@example.com",
-		Image:          nil,
-		EmailVerified:  false,
+		ID:            "user-456",
+		Name:          "Another User",
+		Email:         "another@example.com",
+		Image:         nil,
+		EmailVerified: false,
 	}
 
 	testCases := []struct {
-		name       string
-		kycStatus  contract.KYCStatus
+		name      string
+		kycStatus contract.KYCStatus
 	}{
 		{"pending", contract.KYCPending},
 		{"verifying", contract.KYCVerifying},
@@ -166,11 +166,11 @@ func TestGenerateAuthTokenPairsWithDifferentKYCStatuses(t *testing.T) {
 
 func TestGetUserClaims(t *testing.T) {
 	user := db.User{
-		ID:             "user-789",
-		Name:           "Claim User",
-		Email:          "claims@example.com",
-		Image:          strPtr("https://example.com/avatar.png"),
-		EmailVerified:  true,
+		ID:            "user-789",
+		Name:          "Claim User",
+		Email:         "claims@example.com",
+		Image:         strPtr("https://example.com/avatar.png"),
+		EmailVerified: true,
 	}
 
 	kycStatus := contract.KYCVerified
@@ -196,11 +196,11 @@ func TestGetUserClaims(t *testing.T) {
 
 func TestGetUserClaimsWithNilImage(t *testing.T) {
 	user := db.User{
-		ID:             "user-999",
-		Name:           "No Image User",
-		Email:          "noimage@example.com",
-		Image:          nil,
-		EmailVerified:  false,
+		ID:            "user-999",
+		Name:          "No Image User",
+		Email:         "noimage@example.com",
+		Image:         nil,
+		EmailVerified: false,
 	}
 
 	kycStatus := contract.KYCPending
@@ -224,7 +224,7 @@ func TestErrorDefinitions(t *testing.T) {
 		err  error
 	}{
 		{"ErrNoAuthAccountFound", ErrNoAuthAccountFound},
-		{"ErrInavlidCredentials", ErrInavlidCredentials},
+		{"ErrInavlidCredentials", ErrInvalidCredentials},
 		{"ErrAccountAlreadyExists", ErrAccountAlreadyExists},
 		{"ErrRefreshTokenUnusable", ErrRefreshTokenUnusable},
 		{"ErrUserNotFound", ErrUserNotFound},

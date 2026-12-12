@@ -25,6 +25,7 @@ type Auth struct {
 	logger          *slog.Logger
 	pool            *pgxpool.Pool
 	refreshLifetime time.Duration
+	accessLifetime  time.Duration
 	tokenEncoder    contract.TokenEncoder
 	idg             contract.IdFactory
 }
@@ -34,6 +35,26 @@ const (
 	EventKeyUserSignedInV1       = "user.login.v1"
 	EventKeyRefreshTokenRotateV1 = "tokens.refresh.rotate.v1"
 )
+
+func (a *Auth) handleGetMe(c *gin.Context) {
+	userId := helpers.GetCurrentUserId(c)
+	user, err := a.repo.FindUserById(c, userId)
+	if err != nil {
+		a.logger.Error("could not get user", "err", err.Error())
+		helpers.InternalServerError(c)
+		return
+	}
+
+	payload := httppayloads.User{
+		Name:          user.Name,
+		Email:         user.Email,
+		CreatedAt:     user.CreatedAt.Time,
+		Id:            user.ID,
+		EmailVerified: user.EmailVerified,
+		UpdatedAt:     user.UpdatedAt.Time,
+	}
+	c.JSON(http.StatusOK, payload)
+}
 
 func (a *Auth) handleCredentialLogin(c *gin.Context) {
 	a.logger.Info("handling user login request, validating request")
@@ -71,7 +92,7 @@ func (a *Auth) handleCredentialLogin(c *gin.Context) {
 		tx.Rollback(c.Request.Context())
 	}
 	if err != nil {
-		if errors.Is(err, auth.ErrInavlidCredentials) || errors.Is(err, auth.ErrNoAuthAccountFound) {
+		if errors.Is(err, auth.ErrInvalidCredentials) || errors.Is(err, auth.ErrNoAuthAccountFound) {
 			a.logger.Warn("sign in failed, aborting", "email", request.Username, "type", "credential", "err", err.Error())
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid username or password"})
 			return
@@ -82,7 +103,7 @@ func (a *Auth) handleCredentialLogin(c *gin.Context) {
 	}
 
 	c.SetCookie("refresh-token", result.RefreshToken, int(a.refreshLifetime.Seconds()), strings.Replace(c.Request.URL.Path, "/login/credential", "/refresh", 1), c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
-	c.JSON(http.StatusOK, gin.H{"accessToken": result.AccessToken})
+	c.SetCookie("access-token", result.AccessToken, int(a.accessLifetime.Seconds()), "/api/v1", c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
 
 	a.logger.Info("sign in successful, emitting event")
 	helpers.PublishEvent(c.Request.Context(), EventKeyUserSignedInV1, eventpayloads.UserSignedInEventArgs{
@@ -186,7 +207,7 @@ func (a *Auth) handleAccessTokenRefresh(c *gin.Context) {
 	}
 	tx.Commit(c.Request.Context())
 	c.SetCookie("refresh-token", sResult.RefreshToken, int(a.refreshLifetime.Seconds()), c.Request.URL.Path, c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
-	c.JSON(http.StatusOK, gin.H{"accessToken": sResult.AccessToken})
+	c.SetCookie("access-token", sResult.AccessToken, int(a.accessLifetime.Seconds()), "/api/v1", c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
 
 	helpers.PublishEvent(c.Request.Context(), EventKeyRefreshTokenRotateV1, nil) // TODO: make an event arg for this
 	a.logger.Info("refresh token rotated successfully!")
@@ -226,6 +247,10 @@ func (a *Auth) MountV1(r *gin.RouterGroup) {
 	public.GET("/password-reset/confirm", a.handlePasswordResetConfirm)
 	public.POST("/password-reset/submit", a.handlePasswordResetSubmit)
 	public.POST("/password-reset/request", a.handlePasswordReset)
+
+	middleware := helpers.ProvideJWTMiddleware()
+	secured := public.Group("/", middleware(false))
+	secured.GET("/me", a.handleGetMe)
 }
 
 func NewAuthController(idg contract.IdFactory, l *slog.Logger, q *db.Queries, p *pgxpool.Pool, te contract.TokenEncoder) *Auth {
@@ -235,6 +260,12 @@ func NewAuthController(idg contract.IdFactory, l *slog.Logger, q *db.Queries, p 
 		l.Warn("error while parsing refresh token lifetime environment variable, falling back to default", "var", "REFRESH_LIFETIME")
 		lifetime = 7 * 24 * time.Hour
 	}
+	var accessLifetime time.Duration
+	accessLifetime, err = time.ParseDuration(os.Getenv("ACCESS_LIFETIME"))
+	if err != nil {
+		l.Warn("error while parsing access token lifetime environment variable, falling back to default", "var", "ACCESS_LIFETIME")
+		accessLifetime = 1 * time.Hour
+	}
 	return &Auth{
 		idg:             idg,
 		repo:            q,
@@ -242,5 +273,6 @@ func NewAuthController(idg contract.IdFactory, l *slog.Logger, q *db.Queries, p 
 		pool:            p,
 		refreshLifetime: lifetime,
 		tokenEncoder:    te,
+		accessLifetime:  accessLifetime,
 	}
 }

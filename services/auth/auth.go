@@ -61,7 +61,7 @@ type FinishPasswordResetParams struct {
 
 var (
 	ErrNoAuthAccountFound   = errors.New("account not found with provided credentials")
-	ErrInavlidCredentials   = errors.New("invalid credentials provided")
+	ErrInvalidCredentials   = errors.New("invalid credentials provided")
 	ErrAccountAlreadyExists = errors.New("an account with the provided credentials already exists")
 	ErrRefreshTokenUnusable = errors.New("the provided refreshtoken has been revoked or expired")
 	ErrUserNotFound         = errors.New("user not found")
@@ -227,7 +227,7 @@ func SignInUserByCredentials(ctx context.Context, q *db.Queries, te contract.Tok
 	}
 
 	if !VerifyPassword(csi.Password, *account.Password) {
-		return SignInResult{}, ErrInavlidCredentials
+		return SignInResult{}, ErrInvalidCredentials
 	}
 
 	user, _ := q.FindUserById(ctx, account.UserID)

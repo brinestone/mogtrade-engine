@@ -47,6 +47,10 @@ The following files/directories should not be accessed at all costs
 - Use golang-migrate to generate the files for migration schemas. All schemas should be under the `infra/scripts/migrations` directory and must be in sequence. Here is an example command `migrate create -ext sql -dir infra/scripts/migrations -seq migration-name`
 - Never use goose conventions in migration scripts. Up migration scripts should be in the `<version_identifier>.up.sql` script and the down scripts should be in the `<version_identifier>.down.sql` fil for a particular migration. For example, for the migration with version 5 and name `some_identifier_name` there would be migration files as follows: `000005_some_identifier_name.up.sql` and `000005_some_identifier_name.down.sql`. Again, ALWAYS put the down script in the `*.down.sql` file and the up script in the `*.up.sql` file. NEVER USE GOOSE conventions!
 
+### Generating API spec
+
+- Use the command `go run build_specs.go` to generate/update openapi specs from the smithy documetation.
+
 ### Branch Naming Convention
 
 Always create a new git branch for each feature or bugfix before beginning work. Use descriptive branch names following the convention: `feat/<feature-name>`, `fix/<bug-description>`, or `refactor/<refactor-purpose>`. Never commit directly to the `main` or `master` branch. Open a Pull Request against `main` after completing the feature/bugfix and ensure all tests pass.

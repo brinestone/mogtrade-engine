@@ -15,28 +15,28 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type User struct {
+type Prefs struct {
 	logger  *slog.Logger
 	pool    *pgxpool.Pool
 	queries *db.Queries
 }
 
-func NewUserController(l *slog.Logger, p *pgxpool.Pool) *User {
-	return &User{
-		logger:  l.With("controller", "user"),
+func NewPrefsController(l *slog.Logger, p *pgxpool.Pool) *Prefs {
+	return &Prefs{
+		logger:  l.With("controller", "prefs"),
 		pool:    p,
 		queries: db.New(p),
 	}
 }
 
-func (c *User) MountV1(r *gin.RouterGroup) {
+func (c *Prefs) MountV1(r *gin.RouterGroup) {
 	jwtMiddleware := helpers.ProvideJWTMiddleware()
-	router := r.Group("/user", jwtMiddleware(false))
-	router.GET("/prefs", c.handleGetPrefs)
-	router.PUT("/prefs", c.handleUpsertPrefs)
+	router := r.Group("/prefs", jwtMiddleware(false))
+	router.GET("", c.handleGetPrefs)
+	router.PUT("", c.handleUpsertPrefs)
 }
 
-func (c *User) handleUpsertPrefs(ctx *gin.Context) {
+func (c *Prefs) handleUpsertPrefs(ctx *gin.Context) {
 	l := c.logger.With("uid", helpers.GetCurrentUserId(ctx))
 	_, err := helpers.GetCurrentUser(ctx)
 	if err != nil {
@@ -83,7 +83,7 @@ func (c *User) handleUpsertPrefs(ctx *gin.Context) {
 	ctx.AbortWithStatusJSON(http.StatusInternalServerError, httppayloads.ErrInternalServerErrorPayload)
 }
 
-func (c *User) handleGetPrefs(ctx *gin.Context) {
+func (c *Prefs) handleGetPrefs(ctx *gin.Context) {
 	uid := helpers.GetCurrentUserId(ctx)
 	u, err := c.queries.FindUserById(ctx.Request.Context(), uid)
 	if err != nil {
@@ -104,5 +104,5 @@ func (c *User) handleGetPrefs(ctx *gin.Context) {
 		ctx.AbortWithStatusJSON(http.StatusInternalServerError, httppayloads.ErrInternalServerErrorPayload)
 		return
 	}
-	ctx.JSON(http.StatusOK, prefs)
+	ctx.JSON(http.StatusOK, gin.H{"prefs": prefs})
 }

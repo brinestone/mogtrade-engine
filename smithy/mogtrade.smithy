@@ -52,10 +52,108 @@ service Api {
         BeginKycVerification
         ApproveKyc
         RejectKyc
+        GetUserStats
+        UpsertPrefs
+        GetPrefs
+        GetMe
     ]
     resources: [
         Order
     ]
+}
+
+@readonly
+@tags(["Auth"])
+@auth([httpBearerAuth])
+@http(method: "GET", uri: "/api/v1/me")
+@documentation("Get current user information")
+operation GetMe {
+    output: GetMeOutput
+    errors: [
+        UnauthorizedError
+    ]
+}
+
+@output
+structure GetMeOutput {
+    @httpPayload
+    user: User
+}
+
+structure User {
+    @required
+    name: String
+    @required
+    email: EmailAddress
+    @required
+    createdAt: Timestamp
+    @required
+    id: Ulid
+    @required
+    emailVerified: Boolean
+    @required
+    updatedAt: Timestamp
+}
+
+@readonly
+@tags(["Prefs"])
+@http(method: "GET", uri: "/api/v1/prefs")
+@documentation("Get current user's preferences")
+operation GetPrefs {
+    output: GetPrefsOutput
+
+    errors: [
+        UnauthorizedError
+    ]
+}
+
+
+@tags(["Prefs"])
+@idempotent
+@auth([httpBearerAuth])
+@http(method: "PUT", uri: "/api/v1/prefs")
+@documentation("Update current user's preferences")
+operation UpsertPrefs {
+    input: UpsertPrefsInput 
+
+    errors: [
+        UnauthorizedError
+    ]
+}
+
+
+@input
+structure UpsertPrefsInput {
+    @httpPayload
+    prefs: Document
+} 
+
+@output
+structure GetPrefsOutput {
+    @httpPayload
+    prefs: Document 
+}
+
+@readonly
+@tags(["Stats"])
+@auth([])
+@http(method: "GET", uri: "/api/v1/stats/users")
+operation GetUserStats {
+    output: GetUserStatsOutput
+}
+
+@output
+structure GetUserStatsOutput {
+    @required
+    totalUsers: Long
+    @required
+    totalVerifiedUsers: Long
+    // @required
+    // totalKycApplications: Long
+    // @required
+    // totalApprovedKycApplications: Long
+    // @required
+    // totalRejectedKycApplications: Long
 }
 
 @readonly
@@ -234,18 +332,12 @@ structure OrderLookup with [OrderRecord]{}
 @documentation("Sign in users by obtaining a JWT access token and a refresh token")
 operation CredentialSignIn {
     input: CredentialSignInInput
-    output: SignInOutput
     errors: [
         UnprocessibleError
         UnauthorizedError
     ]
 }
 
-structure SignInOutput {
-    @required
-    @documentation("The  access token (JWT) granted to the user")
-    accessToken: String
-}
 
 @input
 structure CredentialSignInInput {
@@ -300,7 +392,6 @@ structure CredentialSignUpInput {
 @http(method:"GET", uri:"/api/v1/auth/refresh")
 operation RotateAccessToken {
     input: RotateAccessTokenInput
-    output: SignInOutput
     errors: [
         UnauthorizedError
     ]

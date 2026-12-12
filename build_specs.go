@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 )
 
 func main() {
@@ -37,6 +39,32 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+	}
+
+	src := filepath.Join("openapi", "api", "openapi", "Api.openapi.json")
+	dest := filepath.Join("app", "api", "assets", "openapi.json")
+
+	err = os.MkdirAll(filepath.Dir(dest), os.ModePerm)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	srcHandle, err := os.Open(src)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer srcHandle.Close()
+
+	destHandle, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer destHandle.Close()
+
+	_, err = io.Copy(destHandle, srcHandle)
+	if err != nil {
+		log.Fatal(err)
+		return
 	}
 }
 

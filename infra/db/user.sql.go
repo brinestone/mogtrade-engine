@@ -9,21 +9,32 @@ import (
 	"context"
 )
 
-const updateUserPrefs = `-- name: UpdateUserPrefs :exec
-update "user"
-set
-    prefs = $1,
-    updated_at = now()
-where
-    id = $2
+const countTotalUsers = `-- name: CountTotalUsers :one
+select
+    count(u.*)::bigint as total_user_count
+from
+    "user" u
 `
 
-type UpdateUserPrefsParams struct {
-	Prefs []byte
-	ID    string
+func (q *Queries) CountTotalUsers(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countTotalUsers)
+	var total_user_count int64
+	err := row.Scan(&total_user_count)
+	return total_user_count, err
 }
 
-func (q *Queries) UpdateUserPrefs(ctx context.Context, arg UpdateUserPrefsParams) error {
-	_, err := q.db.Exec(ctx, updateUserPrefs, arg.Prefs, arg.ID)
-	return err
+const countTotalVerifiedUsers = `-- name: CountTotalVerifiedUsers :one
+select
+    count(u.*)::bigint as total_verified_user_count
+from
+    "user" u
+    inner join kyc_records kp on kp.user_id = u.id
+    and kp.status = 'verified'
+`
+
+func (q *Queries) CountTotalVerifiedUsers(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countTotalVerifiedUsers)
+	var total_verified_user_count int64
+	err := row.Scan(&total_verified_user_count)
+	return total_verified_user_count, err
 }
