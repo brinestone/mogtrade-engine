@@ -16,22 +16,20 @@ COPY app/ ./app/
 
 # Build the binary
 # The entry point is app/cmd/main.go which uses godotenv and ioc container
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o mogtrade ./app/cmd/main.go
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /workspace/mogtrade ./app/cmd/main.go
 
 # Runtime stage
-FROM alpine:3.20
+FROM scratch 
 
-# Create non-root user
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+USER 10000:10000
 
 # Set working directory
-WORKDIR /home/appuser
+WORKDIR /home/mogtrade
 
 # Copy the binary from builder
-COPY --from=builder /workspace/mogtrade ./
+COPY --chown=10000:10000 --from=builder /workspace/mogtrade ./ 
+COPY --from=builder /etc/ssl/certs /etc/ssl/certs
 
-# Expose the API port
-EXPOSE 8080
 
 # Environment variables (can be overridden at container runtime)
 # - PORT: server port (default 8080)
@@ -41,6 +39,9 @@ EXPOSE 8080
 ENV PORT=8080 \
     LOGGING=disable
 
+# Expose the API port
+EXPOSE ${PORT}
+
 # Run the API server
 # The app expects .env file or environment variables to be set
-CMD ["/mogtrade"]
+CMD ["/home/mogtrade/mogtrade"]

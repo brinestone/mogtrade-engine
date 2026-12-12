@@ -153,6 +153,39 @@ func (q *Queries) FindWalletTransactionById(ctx context.Context, id string) (Wal
 	return i, err
 }
 
+const findWalletTransactionByIdempotencyToken = `-- name: FindWalletTransactionByIdempotencyToken :one
+select
+    id, value, src, dest, intent, recorded_at, updated_at, extra_data, idempotency_token, done_by, tracing_id, currency, exchange_rate, status
+from
+    wallet_transactions
+where
+    idempotency_token = $1
+limit
+    1
+`
+
+func (q *Queries) FindWalletTransactionByIdempotencyToken(ctx context.Context, idempotencyToken string) (WalletTransaction, error) {
+	row := q.db.QueryRow(ctx, findWalletTransactionByIdempotencyToken, idempotencyToken)
+	var i WalletTransaction
+	err := row.Scan(
+		&i.ID,
+		&i.Value,
+		&i.Src,
+		&i.Dest,
+		&i.Intent,
+		&i.RecordedAt,
+		&i.UpdatedAt,
+		&i.ExtraData,
+		&i.IdempotencyToken,
+		&i.DoneBy,
+		&i.TracingID,
+		&i.Currency,
+		&i.ExchangeRate,
+		&i.Status,
+	)
+	return i, err
+}
+
 const idempotencyKeyExists = `-- name: IdempotencyKeyExists :one
 select
     exists (

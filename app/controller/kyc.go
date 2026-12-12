@@ -406,10 +406,10 @@ func (k *KYC) handleReject(c *gin.Context) {
 
 	k.logger.Info("kyc rejected", "target_uid", targetUser, "verifier", verifierID, "reason", input.Reason)
 	c.JSON(http.StatusOK, gin.H{
-		"status":   "rejected",
-		"user_id":  targetUser,
-		"reason":   input.Reason,
-		"message":  "KYC application rejected",
+		"status":  "rejected",
+		"user_id": targetUser,
+		"reason":  input.Reason,
+		"message": "KYC application rejected",
 	})
 }
 
@@ -449,7 +449,7 @@ func (k *KYC) MountV1(r *gin.RouterGroup) {
 	secured.GET("/pending", kycMiddleware(contract.KYCPending), k.handleGetPendingRequirements)
 	secured.POST("/profile", kycMiddleware(contract.KYCPending), k.handleUpdateProfile)
 	secured.POST("/documents", kycMiddleware(contract.KYCPending), k.handleUpdateDocuments)
-	secured.POST("/update-docs", kycMiddleware(contract.KYCPending), k.handleUpdateDocuments)
+	// secured.POST("/update-docs", kycMiddleware(contract.KYCPending), k.handleUpdateDocuments)
 
 	verifier := secured.Group("", verifierMiddleware(contract.RoleKycVerifier, contract.RoleAdmin, contract.RoleCompliance))
 	verifier.GET("/applications", k.handleListApplications)

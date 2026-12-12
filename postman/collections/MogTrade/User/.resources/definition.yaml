@@ -1,0 +1,10 @@
+$kind: collection
+name: User
+description: User profile and preferences endpoints.
+order: 6000
+auth:
+  - id: 8ca356a9-7e3a-418f-b270-e643a142fb3c
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{access_token}}"

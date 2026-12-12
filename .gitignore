@@ -8,6 +8,4 @@ __debug*
 .idea/
 node_modules
 mcp/build/
-.pi/tasks/
-.pi/git-worktrees/
-.pi/delegate/
+.pi
