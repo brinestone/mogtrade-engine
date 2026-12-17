@@ -56,10 +56,39 @@ service Api {
         UpsertPrefs
         GetPrefs
         GetMe
+        BeginGoogleSignIn
     ]
     resources: [
         Order
     ]
+}
+
+@readonly
+@tags(["Auth"])
+@auth([])
+@http(method: "GET", uri: "/api/v1/auth/login/google")
+@documentation("Begin google oauth sign in flow")
+operation BeginGoogleSignIn {
+    output: BeginGoogleSignInOutput
+    input: BeginGoogleSignInInput
+}
+
+@output
+structure BeginGoogleSignInOutput with [HasRedirectURL] {}
+
+@input
+structure BeginGoogleSignInInput  {
+    @required
+    @httpQuery("redirect")
+    @documentation("A URL the user should be redirected to, at the end of the sign in flow")
+    redirect: String
+}
+
+@mixin
+structure HasRedirectURL {
+    @required
+    @documentation("The URL the browser is to redirect the user to")
+    redirect: String
 }
 
 @readonly

@@ -136,6 +136,60 @@
                 ]
             }
         },
+        "/api/v1/auth/login/google": {
+            "get": {
+                "description": "Begin google oauth sign in flow",
+                "operationId": "BeginGoogleSignIn",
+                "parameters": [
+                    {
+                        "name": "redirect",
+                        "in": "query",
+                        "description": "A URL the user should be redirected to, at the end of the sign in flow",
+                        "schema": {
+                            "type": "string",
+                            "description": "A URL the user should be redirected to, at the end of the sign in flow"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "BeginGoogleSignIn 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BeginGoogleSignInResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [],
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
         "/api/v1/auth/me": {
             "get": {
                 "description": "Get current user information",
@@ -1535,6 +1589,18 @@
                         "$ref": "#/components/schemas/KYCRiskProfile"
                     }
                 }
+            },
+            "BeginGoogleSignInResponseContent": {
+                "type": "object",
+                "properties": {
+                    "redirect": {
+                        "type": "string",
+                        "description": "The URL the browser is to redirect the user to"
+                    }
+                },
+                "required": [
+                    "redirect"
+                ]
             },
             "BeginKycResponseContent": {
                 "type": "object",

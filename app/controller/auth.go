@@ -324,7 +324,7 @@ func (a *Auth) handleGoogleSignIn(c *gin.Context) {
 	}
 
 	u := a.googleConfig.AuthCodeURL(state, oauth2.AccessTypeOffline)
-	c.Redirect(http.StatusTemporaryRedirect, u)
+	c.JSON(http.StatusOK, gin.H{"redirect": u})
 }
 
 func (a *Auth) MountV1(r *gin.RouterGroup) {
