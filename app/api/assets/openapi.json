@@ -2237,7 +2237,7 @@
                         "type": "string",
                         "format": "date-time"
                     },
-                    "name": {
+                    "names": {
                         "type": "string"
                     },
                     "email": {
@@ -2256,7 +2256,7 @@
                     "email",
                     "emailVerified",
                     "id",
-                    "name"
+                    "names"
                 ]
             },
             "ValidationErrorResponseContent": {

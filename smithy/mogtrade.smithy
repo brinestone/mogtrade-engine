@@ -82,7 +82,7 @@ structure GetMeOutput {
 
 structure User with [Timestamps]{
     @required
-    name: String
+    names: String
     @required
     email: EmailAddress
     @required
