@@ -87,14 +87,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "CredentialSignIn 200 response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/CredentialSignInResponseContent"
-                                }
-                            }
-                        }
+                        "description": "CredentialSignIn 200 response"
                     },
                     "400": {
                         "description": "ValidationError 400 response",
@@ -138,6 +131,111 @@
                     }
                 },
                 "security": [],
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/api/v1/auth/login/google": {
+            "get": {
+                "description": "Begin google oauth sign in flow",
+                "operationId": "BeginGoogleSignIn",
+                "parameters": [
+                    {
+                        "name": "redirect",
+                        "in": "query",
+                        "description": "A URL the user should be redirected to, at the end of the sign in flow",
+                        "schema": {
+                            "type": "string",
+                            "description": "A URL the user should be redirected to, at the end of the sign in flow"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "BeginGoogleSignIn 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BeginGoogleSignInResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [],
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/api/v1/auth/me": {
+            "get": {
+                "description": "Get current user information",
+                "operationId": "GetMe",
+                "responses": {
+                    "200": {
+                        "description": "GetMe 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/User"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
                 "tags": [
                     "Auth"
                 ]
@@ -326,16 +424,6 @@
                 "operationId": "RotateAccessToken",
                 "parameters": [
                     {
-                        "name": "X-Refresh-Token",
-                        "in": "header",
-                        "description": "The refresh token from previous sign in/refresh requests",
-                        "schema": {
-                            "type": "string",
-                            "description": "The refresh token from previous sign in/refresh requests"
-                        },
-                        "required": true
-                    },
-                    {
                         "name": "X-d-Id",
                         "in": "header",
                         "description": "The device id",
@@ -348,14 +436,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "RotateAccessToken 200 response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/RotateAccessTokenResponseContent"
-                                }
-                            }
-                        }
+                        "description": "RotateAccessToken 200 response"
                     },
                     "400": {
                         "description": "ValidationError 400 response",
@@ -1162,6 +1243,79 @@
             }
         },
         "/api/v1/orders/{id}": {
+            "delete": {
+                "description": "Cancels an open or partially-filled order and refunds held escrow funds for buy orders.",
+                "operationId": "CancelOrder",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "CancelOrder 202 response"
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "NotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "UnprocessibleError 422 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnprocessibleErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "tags": [
+                    "Order"
+                ]
+            },
             "get": {
                 "operationId": "FindOrder",
                 "parameters": [
@@ -1219,6 +1373,149 @@
                 },
                 "tags": [
                     "Order"
+                ]
+            }
+        },
+        "/api/v1/prefs": {
+            "get": {
+                "description": "Get current user's preferences",
+                "operationId": "GetPrefs",
+                "responses": {
+                    "200": {
+                        "description": "GetPrefs 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GetPrefsOutputPayload"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "tags": [
+                    "Prefs"
+                ]
+            },
+            "put": {
+                "description": "Update current user's preferences",
+                "operationId": "UpsertPrefs",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpsertPrefsInputPayload"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "UpsertPrefs 200 response"
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "tags": [
+                    "Prefs"
+                ]
+            }
+        },
+        "/api/v1/stats/users": {
+            "get": {
+                "operationId": "GetUserStats",
+                "responses": {
+                    "200": {
+                        "description": "GetUserStats 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GetUserStatsResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [],
+                "tags": [
+                    "Stats"
                 ]
             }
         },
@@ -1293,6 +1590,18 @@
                     }
                 }
             },
+            "BeginGoogleSignInResponseContent": {
+                "type": "object",
+                "properties": {
+                    "redirect": {
+                        "type": "string",
+                        "description": "The URL the browser is to redirect the user to"
+                    }
+                },
+                "required": [
+                    "redirect"
+                ]
+            },
             "BeginKycResponseContent": {
                 "type": "object",
                 "properties": {
@@ -1361,23 +1670,6 @@
                 "required": [
                     "email",
                     "password"
-                ]
-            },
-            "CredentialSignInResponseContent": {
-                "type": "object",
-                "properties": {
-                    "accessToken": {
-                        "type": "string",
-                        "description": "The  access token (JWT) granted to the user"
-                    },
-                    "refreshToken": {
-                        "type": "string",
-                        "description": "The refresh token"
-                    }
-                },
-                "required": [
-                    "accessToken",
-                    "refreshToken"
                 ]
             },
             "CredentialSignUpRequestContent": {
@@ -1471,12 +1763,12 @@
                         "$ref": "#/components/schemas/OrderStatus"
                     },
                     "createdAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "updatedAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     }
                 },
                 "required": [
@@ -1519,14 +1811,14 @@
                         "$ref": "#/components/schemas/KYCStatus"
                     },
                     "expiresAt": {
-                        "type": "number",
+                        "type": "string",
                         "description": "RFC 3339 timestamp when the KYC record expires",
-                        "format": "double"
+                        "format": "date-time"
                     },
                     "verifyBefore": {
-                        "type": "number",
+                        "type": "string",
                         "description": "RFC 3339 deadline by which verification must be completed",
-                        "format": "double"
+                        "format": "date-time"
                     },
                     "pending": {
                         "type": "array",
@@ -1564,6 +1856,7 @@
                     "data"
                 ]
             },
+            "GetPrefsOutputPayload": {},
             "GetPresignedUploadUrlResponseContent": {
                 "type": "object",
                 "properties": {
@@ -1581,6 +1874,21 @@
                     }
                 }
             },
+            "GetUserStatsResponseContent": {
+                "type": "object",
+                "properties": {
+                    "totalUsers": {
+                        "type": "number"
+                    },
+                    "totalVerifiedUsers": {
+                        "type": "number"
+                    }
+                },
+                "required": [
+                    "totalUsers",
+                    "totalVerifiedUsers"
+                ]
+            },
             "GetWalletInfoResponseContent": {
                 "type": "object",
                 "properties": {
@@ -1596,8 +1904,8 @@
                         "type": "number"
                     },
                     "lastActivityAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     }
                 },
                 "required": [
@@ -1653,12 +1961,12 @@
                         "$ref": "#/components/schemas/KYCStatus"
                     },
                     "expiresAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "verifyBefore": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "isReady": {
                         "type": "boolean"
@@ -1735,12 +2043,12 @@
                         "$ref": "#/components/schemas/OrderStatus"
                     },
                     "createdAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "updatedAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     }
                 },
                 "required": [
@@ -1892,23 +2200,6 @@
                     "email"
                 ]
             },
-            "RotateAccessTokenResponseContent": {
-                "type": "object",
-                "properties": {
-                    "accessToken": {
-                        "type": "string",
-                        "description": "The  access token (JWT) granted to the user"
-                    },
-                    "refreshToken": {
-                        "type": "string",
-                        "description": "The refresh token"
-                    }
-                },
-                "required": [
-                    "accessToken",
-                    "refreshToken"
-                ]
-            },
             "SubmitPasswordResetRequestContent": {
                 "type": "object",
                 "properties": {
@@ -1998,6 +2289,40 @@
                     "dob",
                     "gender",
                     "legalNames"
+                ]
+            },
+            "UpsertPrefsInputPayload": {},
+            "User": {
+                "type": "object",
+                "properties": {
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "names": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$"
+                    },
+                    "id": {
+                        "type": "string",
+                        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+                    },
+                    "emailVerified": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "email",
+                    "emailVerified",
+                    "id",
+                    "names"
                 ]
             },
             "ValidationErrorResponseContent": {

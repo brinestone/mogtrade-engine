@@ -1,14 +1,12 @@
 package helpers
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/brinestone/mogtrade/core/contract"
 	"github.com/brinestone/mogtrade/infra/db"
-	"github.com/brinestone/mogtrade/web/middleware"
 	"github.com/gin-gonic/gin"
 	"go-slim.dev/ioc"
 )
@@ -43,16 +41,6 @@ func GetCurrentUser(c *gin.Context) (db.User, error) {
 	return ioc.Call2[db.User](c.Request.Context(), func(q *db.Queries) (db.User, error) {
 		return q.FindUserById(c.Request.Context(), uid)
 	})
-}
-
-func ProvideRoleMiddleware() middleware.RoleMiddleware {
-	ptr, _ := ioc.NamedGet[middleware.RoleMiddleware](context.TODO(), "middleware.role")
-	return *ptr
-}
-
-func ProvideJWTMiddleware() middleware.JWTMiddleware {
-	ptr, _ := ioc.NamedGet[middleware.JWTMiddleware](context.TODO(), "middleware.jwt")
-	return *ptr
 }
 
 func GetCookieDomain() string {

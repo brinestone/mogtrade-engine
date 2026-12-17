@@ -10,7 +10,30 @@ bin = "./tmp/worker/main"
 cmd = "go build -o ./tmp/worker/main ./worker/main"
 delay = 1000
 entrypoint = ["./tmp/worker/main"]
-exclude_dir = ["logs","assets", "tmp", "vendor", "smithy", "build", "testdata", ".vfox", "postman", ".postman",".vscode", "infra/scripts", "mcp"]
+exclude_dir = [
+    "logs",
+    "assets",
+    "tmp",
+    "vendor",
+    "smithy",
+    "build",
+    "testdata",
+    ".vfox",
+    "postman",
+    ".postman",
+    ".vscode",
+    "infra/scripts",
+    "mcp",
+    ".github",
+    ".idea",
+    ".unipi",
+    "app",
+    "build",
+    "core",
+    "docs",
+    "infra",
+    "openapi"
+]
 exclude_file = [".vfox.toml", ".gitignore"]
 exclude_regex = ["_test.go", ".sql"]
 exclude_unchanged = true
@@ -65,4 +88,3 @@ proxy_port = 0
 [screen]
 clear_on_rebuild = true
 keep_scroll = true
-

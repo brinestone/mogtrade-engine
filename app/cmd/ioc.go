@@ -25,6 +25,7 @@ import (
 	"github.com/brinestone/mogtrade/services/market"
 	"github.com/brinestone/mogtrade/services/orders"
 	"github.com/brinestone/mogtrade/web/api"
+	"github.com/brinestone/mogtrade/web/helpers"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go-slim.dev/ioc"
@@ -229,7 +230,7 @@ func setupLogging(ctx context.Context) error {
 	logger = slog.New(slog.NewMultiHandler(handlers...))
 
 	environment := "production"
-	if gin.Mode() == gin.DebugMode {
+	if helpers.IsDevelopment() {
 		environment = "development"
 	}
 	logger = logger.With("app", "mogtrade", "env", environment)
@@ -278,7 +279,12 @@ func startAsyncTasks(ctx context.Context) {
 	if err != nil {
 		panic(err)
 	}
+	hub, err := ioc.Get[*market.ExchangeHub](ctx)
+	if err != nil {
+		panic(err)
+	}
 
 	performSeeding(ctx, *pool, *l, *idg)
+	go (*hub).Run(ctx)
 	go pullMarketFeed(ctx)
 }

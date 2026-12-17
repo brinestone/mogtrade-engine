@@ -12,6 +12,7 @@ import (
 	"github.com/brinestone/mogtrade/core/contract"
 	"github.com/brinestone/mogtrade/infra/db"
 	"github.com/brinestone/mogtrade/services/kyc"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type SignInResult struct {
@@ -59,17 +60,95 @@ type FinishPasswordResetParams struct {
 	VerificationToken string
 }
 
+type BeginOauthSignInParams struct {
+	Lifetime    time.Duration
+	Provider    db.OauthProviders
+	State       string
+	RedirectUrl *string
+}
+
+type CompleteOauthSignInParams struct {
+	State    string
+	Provider db.OauthProviders
+}
+
+type CreateUserFromOauthParams struct {
+	Names        string
+	Image        string
+	Provider     db.OauthProviders
+	AccountId    string
+	AccessToken  *string
+	RefreshToken *string
+	Scope        string
+}
+
 var (
-	ErrNoAuthAccountFound   = errors.New("account not found with provided credentials")
-	ErrInavlidCredentials   = errors.New("invalid credentials provided")
-	ErrAccountAlreadyExists = errors.New("an account with the provided credentials already exists")
-	ErrRefreshTokenUnusable = errors.New("the provided refreshtoken has been revoked or expired")
-	ErrUserNotFound         = errors.New("user not found")
-	ErrRefreshTokenNotFound = errors.New("refresh token not found")
-	ErrVerificationNotFound = errors.New("verification not found or is used")
+	ErrNoAuthAccountFound        = errors.New("account not found with provided credentials")
+	ErrInvalidCredentials        = errors.New("invalid credentials provided")
+	ErrAccountAlreadyExists      = errors.New("an account with the provided credentials already exists")
+	ErrRefreshTokenUnusable      = errors.New("the provided refreshtoken has been revoked or expired")
+	ErrUserNotFound              = errors.New("user not found")
+	ErrRefreshTokenNotFound      = errors.New("refresh token not found")
+	ErrVerificationNotFound      = errors.New("verification not found or is used")
+	ErrOauthVerificationNotFound = errors.New("oauth verification not found or has been used")
 )
 
-func FinishPasswordReset(ctx context.Context, q *db.Queries, p FinishPasswordResetParams) error {
+// Querier extends the base Querier with additional methods for auth.go
+// This is kept separate to avoid circular dependencies
+type Querier interface {
+	CreateUser(context.Context, db.CreateUserParams) (pgtype.Timestamp, error)
+	UpsertOauthAccount(context.Context, db.UpsertOauthAccountParams) error
+	FindUserByEmail(ctx context.Context, email string) (db.User, error)
+	CreateVerification(ctx context.Context, params db.CreateVerificationParams) error
+	GetPrimedVerificationByToken(ctx context.Context, token string) (db.GetPrimedVerificationByTokenRow, error)
+	UnusedVerificationExistsByToken(ctx context.Context, token string) (bool, error)
+	PrimeVerification(ctx context.Context, token string) error
+	MarkVerificationUsed(ctx context.Context, token string) error
+	CredentialAccountExistsByIdentifier(ctx context.Context, identifier string) (bool, error)
+	SetUserCredentialPassword(ctx context.Context, params db.SetUserCredentialPasswordParams) error
+	CreateOauthVerification(ctx context.Context, params db.CreateOauthVerificationParams) error
+	ValidOauthVerificationExistsById(ctx context.Context, params db.ValidOauthVerificationExistsByIdParams) (bool, error)
+	MarkOauthVerificationUsed(ctx context.Context, params db.MarkOauthVerificationUsedParams) error
+}
+
+func SignUpUserByOauth(ctx context.Context, q Querier, params CreateUserFromOauthParams) (db.User, error) {
+	return db.User{}, nil
+}
+
+func CompleteOauthSignIn(ctx context.Context, q Querier, params CompleteOauthSignInParams) error {
+	exists, err := q.ValidOauthVerificationExistsById(ctx, db.ValidOauthVerificationExistsByIdParams{
+		ID:       params.State,
+		Provider: params.Provider,
+	})
+	if err != nil {
+		return err
+	}
+
+	if !exists {
+		return fmt.Errorf("%w: no verificaation with id: %s exists", ErrOauthVerificationNotFound, params.State)
+	}
+
+	return q.MarkOauthVerificationUsed(ctx, db.MarkOauthVerificationUsedParams{
+		ID:       params.State,
+		Provider: params.Provider,
+	})
+}
+
+func BeginOauthSignIn(ctx context.Context, q Querier, params BeginOauthSignInParams) error {
+	return q.CreateOauthVerification(ctx, db.CreateOauthVerificationParams{
+		ID:          params.State,
+		Provider:    params.Provider,
+		RedirectUrl: params.RedirectUrl,
+		ValidUntil: pgtype.Interval{
+			Valid:        true,
+			Microseconds: params.Lifetime.Microseconds(),
+			Days:         int32(params.Lifetime.Hours() / 24),
+			Months:       int32(params.Lifetime.Hours()),
+		},
+	})
+}
+
+func FinishPasswordReset(ctx context.Context, q Querier, p FinishPasswordResetParams) error {
 	v, err := q.GetPrimedVerificationByToken(ctx, p.VerificationToken)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -103,7 +182,7 @@ func FinishPasswordReset(ctx context.Context, q *db.Queries, p FinishPasswordRes
 	})
 }
 
-func PrimeVerification(ctx context.Context, q *db.Queries, token string) error {
+func PrimeVerification(ctx context.Context, q Querier, token string) error {
 	exists, err := q.UnusedVerificationExistsByToken(ctx, token)
 	if err != nil {
 		return err
@@ -214,7 +293,7 @@ func SignInUserByCredentials(ctx context.Context, q *db.Queries, te contract.Tok
 	}
 
 	if !VerifyPassword(csi.Password, *account.Password) {
-		return SignInResult{}, ErrInavlidCredentials
+		return SignInResult{}, ErrInvalidCredentials
 	}
 
 	user, _ := q.FindUserById(ctx, account.UserID)

@@ -52,10 +52,133 @@ service Api {
         BeginKycVerification
         ApproveKyc
         RejectKyc
+        GetUserStats
+        UpsertPrefs
+        GetPrefs
+        GetMe
+        BeginGoogleSignIn
     ]
     resources: [
         Order
     ]
+}
+
+@readonly
+@tags(["Auth"])
+@auth([])
+@http(method: "GET", uri: "/api/v1/auth/login/google")
+@documentation("Begin google oauth sign in flow")
+operation BeginGoogleSignIn {
+    output: BeginGoogleSignInOutput
+    input: BeginGoogleSignInInput
+}
+
+@output
+structure BeginGoogleSignInOutput with [HasRedirectURL] {}
+
+@input
+structure BeginGoogleSignInInput  {
+    @required
+    @httpQuery("redirect")
+    @documentation("A URL the user should be redirected to, at the end of the sign in flow")
+    redirect: String
+}
+
+@mixin
+structure HasRedirectURL {
+    @required
+    @documentation("The URL the browser is to redirect the user to")
+    redirect: String
+}
+
+@readonly
+@tags(["Auth"])
+@auth([httpBearerAuth])
+@http(method: "GET", uri: "/api/v1/auth/me")
+@documentation("Get current user information")
+operation GetMe {
+    output: GetMeOutput
+    errors: [
+        UnauthorizedError
+    ]
+}
+
+@output
+structure GetMeOutput {
+    @httpPayload
+    user: User
+}
+
+structure User with [Timestamps]{
+    @required
+    names: String
+    @required
+    email: EmailAddress
+    @required
+    id: Ulid
+    @required
+    emailVerified: Boolean
+}
+
+@readonly
+@tags(["Prefs"])
+@http(method: "GET", uri: "/api/v1/prefs")
+@documentation("Get current user's preferences")
+operation GetPrefs {
+    output: GetPrefsOutput
+
+    errors: [
+        UnauthorizedError
+    ]
+}
+
+
+@tags(["Prefs"])
+@idempotent
+@auth([httpBearerAuth])
+@http(method: "PUT", uri: "/api/v1/prefs")
+@documentation("Update current user's preferences")
+operation UpsertPrefs {
+    input: UpsertPrefsInput 
+
+    errors: [
+        UnauthorizedError
+    ]
+}
+
+
+@input
+structure UpsertPrefsInput {
+    @httpPayload
+    prefs: Document
+} 
+
+@output
+structure GetPrefsOutput {
+    @httpPayload
+    prefs: Document 
+}
+
+@readonly
+@tags(["Stats"])
+@auth([])
+@http(method: "GET", uri: "/api/v1/stats/users")
+operation GetUserStats {
+    output: GetUserStatsOutput
+}
+
+@output
+structure GetUserStatsOutput {
+    @required
+    totalUsers: Long
+    @required
+    totalVerifiedUsers: Long
+    // @required
+    // totalKycApplications: Long
+    // @required
+    // totalApprovedKycApplications: Long
+    // @required
+    // totalRejectedKycApplications: Long
 }
 
 @readonly
@@ -75,7 +198,8 @@ operation GetWalletInfo {
     walletId: Ulid
     @required
     totalTransactions: Long
-    lastActivityAt: Timestamp
+    @timestampFormat("date-time")
+    lastActivityAt: Timestamp 
     }
     errors: [
         NotFoundError
@@ -87,6 +211,7 @@ resource Order {
     list: GetOrders
     read: FindOrder
     create: PlaceOrder
+    delete: CancelOrder
     properties: {
         symbol: String
         side: OrderSide
@@ -97,7 +222,7 @@ resource Order {
         stopPrice: NumericString
         status: OrderStatus
         createdAt: Timestamp
-        updatedAt: Timestamp
+        updatedAt: Timestamp 
     }
 }
 
@@ -110,8 +235,10 @@ structure OrderIdentifiers for Order {
 @mixin
 structure OrderTimestamps for Order {
     @required
+    @timestampFormat("date-time")
     $createdAt
     @required
+    @timestampFormat("date-time")
     $updatedAt
 }
 @mixin
@@ -177,6 +304,24 @@ operation FindOrder {
     ]
 }
 
+@idempotent
+@auth([httpBearerAuth])
+@tags(["Order"])
+@http(method: "DELETE", uri: "/api/v1/orders/{id}", code: 202)
+@documentation("Cancels an open or partially-filled order and refunds held escrow funds for buy orders.")
+operation CancelOrder {
+    input := for Order {
+        @required
+        @httpLabel
+        $id
+    }
+    errors: [
+        NotFoundError
+        UnprocessibleError
+        UnauthorizedError
+    ]
+}
+
 @auth([])
 @readonly
 @tags(["Order"])
@@ -215,22 +360,12 @@ structure OrderLookup with [OrderRecord]{}
 @documentation("Sign in users by obtaining a JWT access token and a refresh token")
 operation CredentialSignIn {
     input: CredentialSignInInput
-    output: SignInOutput
     errors: [
         UnprocessibleError
         UnauthorizedError
     ]
 }
 
-structure SignInOutput {
-    @required
-    @documentation("The  access token (JWT) granted to the user")
-    accessToken: String
-
-    @required
-    @documentation("The refresh token")
-    refreshToken: String
-}
 
 @input
 structure CredentialSignInInput {
@@ -285,7 +420,6 @@ structure CredentialSignUpInput {
 @http(method:"GET", uri:"/api/v1/auth/refresh")
 operation RotateAccessToken {
     input: RotateAccessTokenInput
-    output: SignInOutput
     errors: [
         UnauthorizedError
     ]
@@ -293,11 +427,6 @@ operation RotateAccessToken {
 
 @input
 structure RotateAccessTokenInput {
-    @required
-    @httpHeader("X-Refresh-Token")
-    @documentation("The refresh token from previous sign in/refresh requests")
-    refreshToken: String
-
     @required
     @documentation("The device id")
     @httpHeader("X-d-Id")
@@ -431,9 +560,11 @@ structure GetKycStatusOutput {
     status: KYCStatus
 
     @documentation("RFC 3339 timestamp when the KYC record expires")
-    expiresAt: Timestamp
+    @timestampFormat("date-time")
+    expiresAt: Timestamp 
 
     @documentation("RFC 3339 deadline by which verification must be completed")
+    @timestampFormat("date-time")
     verifyBefore: Timestamp
 
     @required
@@ -618,8 +749,10 @@ structure KycRecordSummary {
     @required
     status: KYCStatus
 
-    expiresAt: Timestamp
-    verifyBefore: Timestamp
+@timestampFormat("date-time")
+    expiresAt: Timestamp 
+@timestampFormat("date-time")
+    verifyBefore: Timestamp 
     isReady: Boolean
     usable: Boolean
 }
@@ -697,4 +830,13 @@ structure RejectKycInput {
 
 list StringList {
     member: String
+}
+
+
+@mixin
+structure Timestamps {
+    @timestampFormat("date-time")
+    createdAt:Timestamp 
+    @timestampFormat("date-time")
+    updatedAt:Timestamp 
 }

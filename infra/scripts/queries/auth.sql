@@ -1,3 +1,44 @@
+-- name: FindValidOauthVerificationById :one
+select
+    *
+from
+    oauth_verifications
+where
+    id = $1
+    and provider = $2
+    and used_at is null
+    and (created_at + valid_until) > now()
+limit
+    1;
+
+-- name: MarkOauthVerificationUsed :exec
+update oauth_verifications
+set
+    used_at = now()
+where
+    id = $1
+    and provider = $2;
+
+-- name: ValidOauthVerificationExistsById :one
+select
+    exists (
+        select
+            1
+        from
+            oauth_verifications
+        where
+            id = $1
+            and provider = $2
+            and used_at is null
+            and (created_at + valid_until) > now()
+    );
+
+-- name: CreateOauthVerification :exec
+insert into
+    oauth_verifications (id, provider, valid_until, redirect_url)
+values
+    ($1, $2, $3, $4);
+
 -- name: SetUserCredentialPassword :exec
 update account
 set
@@ -119,6 +160,31 @@ values
     ($1, $2, $3, $4)
 RETURNING
     created_at;
+
+-- name: UpsertOauthAccount :exec
+insert into
+    account (
+        id,
+        account_id,
+        provider,
+        user_id,
+        access_token,
+        refresh_token,
+        id_token,
+        access_token_expires_at,
+        refresh_token_expires_at,
+        scope
+    )
+values
+    ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (provider, account_id)
+do
+update
+set
+    updated_at = now(),
+    scope = excluded.scope,
+    access_token = excluded.access_token,
+    refresh_token = excluded.refresh_token,
+    id_token = excluded.id_token;
 
 -- name: CreateCredentialAccount :one
 INSERT INTO

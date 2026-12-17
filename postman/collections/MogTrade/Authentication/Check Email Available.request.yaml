@@ -1,0 +1,11 @@
+$kind: http-request
+method: GET
+url: "{{base_url}}/api/v1/auth/email-available"
+auth:
+  type: noauth
+order: 1000
+description: Check whether an email address is available for a new account registration.
+queryParams:
+  - key: email
+    value: user@example.com
+    description: The email address to check

@@ -1,11 +1,13 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"slices"
 
 	"github.com/brinestone/mogtrade/core/contract"
 	"github.com/gin-gonic/gin"
+	"go-slim.dev/ioc"
 )
 
 type RoleMiddleware func(roles ...contract.Role) gin.HandlerFunc
@@ -39,4 +41,9 @@ func RequireRole(a contract.RoleAuthorizer) RoleMiddleware {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "insufficient permissions"})
 		}
 	}
+}
+
+func ProvideRoleMiddleware() RoleMiddleware {
+	ptr, _ := ioc.NamedGet[RoleMiddleware](context.TODO(), "middleware.role")
+	return *ptr
 }

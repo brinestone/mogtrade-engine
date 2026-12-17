@@ -1,10 +1,15 @@
 package controller
 
 import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -13,11 +18,14 @@ import (
 	"github.com/brinestone/mogtrade/infra/db"
 	"github.com/brinestone/mogtrade/services/auth"
 	"github.com/brinestone/mogtrade/web/helpers"
+	"github.com/brinestone/mogtrade/web/middleware"
 	eventpayloads "github.com/brinestone/mogtrade/web/payloads/events"
 	httppayloads "github.com/brinestone/mogtrade/web/payloads/http"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go-slim.dev/ioc"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
 )
 
 type Auth struct {
@@ -25,8 +33,10 @@ type Auth struct {
 	logger          *slog.Logger
 	pool            *pgxpool.Pool
 	refreshLifetime time.Duration
+	accessLifetime  time.Duration
 	tokenEncoder    contract.TokenEncoder
 	idg             contract.IdFactory
+	googleConfig    *oauth2.Config
 }
 
 const (
@@ -34,6 +44,26 @@ const (
 	EventKeyUserSignedInV1       = "user.login.v1"
 	EventKeyRefreshTokenRotateV1 = "tokens.refresh.rotate.v1"
 )
+
+func (a *Auth) handleGetMe(c *gin.Context) {
+	userId := helpers.GetCurrentUserId(c)
+	user, err := a.repo.FindUserById(c, userId)
+	if err != nil {
+		a.logger.Error("could not get user", "err", err.Error())
+		helpers.InternalServerError(c)
+		return
+	}
+
+	payload := httppayloads.User{
+		Name:          user.Name,
+		Email:         user.Email,
+		CreatedAt:     user.CreatedAt.Time,
+		Id:            user.ID,
+		EmailVerified: user.EmailVerified,
+		UpdatedAt:     user.UpdatedAt.Time,
+	}
+	c.JSON(http.StatusOK, payload)
+}
 
 func (a *Auth) handleCredentialLogin(c *gin.Context) {
 	a.logger.Info("handling user login request, validating request")
@@ -71,7 +101,7 @@ func (a *Auth) handleCredentialLogin(c *gin.Context) {
 		tx.Rollback(c.Request.Context())
 	}
 	if err != nil {
-		if errors.Is(err, auth.ErrInavlidCredentials) || errors.Is(err, auth.ErrNoAuthAccountFound) {
+		if errors.Is(err, auth.ErrInvalidCredentials) || errors.Is(err, auth.ErrNoAuthAccountFound) {
 			a.logger.Warn("sign in failed, aborting", "email", request.Username, "type", "credential", "err", err.Error())
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid username or password"})
 			return
@@ -81,7 +111,9 @@ func (a *Auth) handleCredentialLogin(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, result)
+	c.SetCookie("refresh-token", result.RefreshToken, int(a.refreshLifetime.Seconds()), strings.Replace(c.Request.URL.Path, "/login/credential", "/refresh", 1), c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
+	c.SetCookie("access-token", result.AccessToken, int(a.accessLifetime.Seconds()), "/api/v1", c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
+
 	a.logger.Info("sign in successful, emitting event")
 	helpers.PublishEvent(c.Request.Context(), EventKeyUserSignedInV1, eventpayloads.UserSignedInEventArgs{
 		Timestamp:  time.Now().UTC(),
@@ -151,6 +183,11 @@ func (a *Auth) handleAccessTokenRefresh(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": strings.Split(err.Error(), "\n")})
 		return
 	}
+	refreshToken, err := c.Cookie("refresh-token")
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 
 	tx, err := a.pool.Begin(c.Request.Context())
 	if err != nil {
@@ -164,7 +201,7 @@ func (a *Auth) handleAccessTokenRefresh(c *gin.Context) {
 		RefreshTokenId: a.idg(),
 		Lifetime:       a.refreshLifetime,
 		DeviceId:       req.DeviceId,
-		Hash:           req.RefreshToken,
+		Hash:           refreshToken,
 	})
 
 	if err != nil {
@@ -178,7 +215,8 @@ func (a *Auth) handleAccessTokenRefresh(c *gin.Context) {
 		return
 	}
 	tx.Commit(c.Request.Context())
-	c.JSON(http.StatusOK, sResult)
+	c.SetCookie("refresh-token", sResult.RefreshToken, int(a.refreshLifetime.Seconds()), c.Request.URL.Path, c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
+	c.SetCookie("access-token", sResult.AccessToken, int(a.accessLifetime.Seconds()), "/api/v1", c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
 
 	helpers.PublishEvent(c.Request.Context(), EventKeyRefreshTokenRotateV1, nil) // TODO: make an event arg for this
 	a.logger.Info("refresh token rotated successfully!")
@@ -209,6 +247,86 @@ func (a *Auth) handleEmailExistsCheck(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"available": available})
 }
 
+func (a *Auth) handleGoogleSignInCallback(c *gin.Context) {
+	state := c.Query("state")
+	code := c.Query("code")
+	if state == "" || code == "" {
+		a.logger.Warn("missing state or code in callback request")
+		c.JSON(http.StatusBadRequest, gin.H{"error": "missing state or code"})
+		return
+	}
+
+	exists, err := a.repo.ValidOauthVerificationExistsById(c.Request.Context(), db.ValidOauthVerificationExistsByIdParams{
+		ID:       state,
+		Provider: db.OauthProvidersGoogle,
+	})
+
+	if err != nil {
+		a.logger.Error("could not check oauth verification state", "err", err.Error())
+		helpers.InternalServerError(c)
+		return
+	}
+
+	if !exists {
+		c.JSON(http.StatusForbidden, gin.H{"error": "missing state token"})
+		return
+	}
+
+	token, err := a.googleConfig.Exchange(c.Request.Context(), code)
+	if err != nil {
+		a.logger.Error("could not exchange code for token", "err", err.Error())
+		helpers.InternalServerError(c)
+		return
+	}
+
+	client := a.googleConfig.Client(c.Request.Context(), token)
+	res, err := client.Get("https://googleapis.com")
+	if err != nil {
+		helpers.InternalServerError(c)
+		return
+	}
+	defer res.Body.Close()
+
+	body, _ := io.ReadAll(res.Body)
+	println(string(body))
+	var userInfo map[string]any
+	json.Unmarshal(body, &userInfo)
+
+}
+
+func (a *Auth) handleGoogleSignIn(c *gin.Context) {
+	state := generateGoogleState()
+	redirectUrlQuery := c.Query("redirect")
+	var redirect *string
+
+	if redirectUrlQuery != "" {
+		decoded, err := url.PathUnescape(redirectUrlQuery)
+		if err != nil {
+			a.logger.Warn("could not decode redirect url", "err", err.Error())
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid redirect url"})
+			return
+		}
+		redirect = &decoded
+	}
+	err := helpers.WithTransactionRepo(c, func(q *db.Queries) error {
+		return auth.BeginOauthSignIn(c, q, auth.BeginOauthSignInParams{
+			Lifetime:    time.Minute * 5,
+			Provider:    db.OauthProvidersGoogle,
+			State:       state,
+			RedirectUrl: redirect,
+		})
+	})
+
+	if err != nil {
+		a.logger.Error("could not create oauth verification", "err", err.Error())
+		helpers.InternalServerError(c)
+		return
+	}
+
+	u := a.googleConfig.AuthCodeURL(state, oauth2.AccessTypeOffline)
+	c.JSON(http.StatusOK, gin.H{"redirect": u})
+}
+
 func (a *Auth) MountV1(r *gin.RouterGroup) {
 	public := r.Group("/auth")
 	public.POST("/login/credential", a.handleCredentialLogin)
@@ -218,6 +336,12 @@ func (a *Auth) MountV1(r *gin.RouterGroup) {
 	public.GET("/password-reset/confirm", a.handlePasswordResetConfirm)
 	public.POST("/password-reset/submit", a.handlePasswordResetSubmit)
 	public.POST("/password-reset/request", a.handlePasswordReset)
+	public.GET("/login/google", a.handleGoogleSignIn)
+	public.GET("/login/google/callback", a.handleGoogleSignInCallback)
+
+	middleware := middleware.ProvideJWTMiddleware()
+	secured := public.Group("/", middleware())
+	secured.GET("/me", a.handleGetMe)
 }
 
 func NewAuthController(idg contract.IdFactory, l *slog.Logger, q *db.Queries, p *pgxpool.Pool, te contract.TokenEncoder) *Auth {
@@ -227,6 +351,12 @@ func NewAuthController(idg contract.IdFactory, l *slog.Logger, q *db.Queries, p 
 		l.Warn("error while parsing refresh token lifetime environment variable, falling back to default", "var", "REFRESH_LIFETIME")
 		lifetime = 7 * 24 * time.Hour
 	}
+	var accessLifetime time.Duration
+	accessLifetime, err = time.ParseDuration(os.Getenv("ACCESS_LIFETIME"))
+	if err != nil {
+		l.Warn("error while parsing access token lifetime environment variable, falling back to default", "var", "ACCESS_LIFETIME")
+		accessLifetime = 1 * time.Hour
+	}
 	return &Auth{
 		idg:             idg,
 		repo:            q,
@@ -234,5 +364,23 @@ func NewAuthController(idg contract.IdFactory, l *slog.Logger, q *db.Queries, p 
 		pool:            p,
 		refreshLifetime: lifetime,
 		tokenEncoder:    te,
+		accessLifetime:  accessLifetime,
+		googleConfig: &oauth2.Config{
+			ClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
+			ClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
+			RedirectURL:  fmt.Sprintf("%s/api/v1/auth/oauth/callback/google", os.Getenv("ORIGIN")),
+			Scopes: []string{
+				"https://www.googleapis.com/auth/userinfo.email",   // Email scope
+				"https://www.googleapis.com/auth/userinfo.profile", // User profile scope
+				"openid",
+			},
+			Endpoint: google.Endpoint,
+		},
 	}
+}
+
+func generateGoogleState() string {
+	buf := make([]byte, 16)
+	rand.Read(buf)
+	return base64.URLEncoding.EncodeToString(buf)
 }

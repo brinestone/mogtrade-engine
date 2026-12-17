@@ -17,6 +17,7 @@
                 "openapi": {
                     "protocol": "aws.protocols#restJson1",
                     "version": "3.1.0",
+                    "defaultTimestampFormat": "date-time",
                     "service": "mogtrade.api#Api",
                     "tags": true
                 }

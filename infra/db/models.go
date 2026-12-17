@@ -228,6 +228,50 @@ func (ns NullKycStatus) Value() (driver.Value, error) {
 	return string(ns.KycStatus), nil
 }
 
+type OauthProviders string
+
+const (
+	OauthProvidersGoogle   OauthProviders = "google"
+	OauthProvidersFacebook OauthProviders = "facebook"
+	OauthProvidersApple    OauthProviders = "apple"
+	OauthProvidersTelegram OauthProviders = "telegram"
+)
+
+func (e *OauthProviders) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = OauthProviders(s)
+	case string:
+		*e = OauthProviders(s)
+	default:
+		return fmt.Errorf("unsupported scan type for OauthProviders: %T", src)
+	}
+	return nil
+}
+
+type NullOauthProviders struct {
+	OauthProviders OauthProviders
+	Valid          bool // Valid is true if OauthProviders is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullOauthProviders) Scan(value interface{}) error {
+	if value == nil {
+		ns.OauthProviders, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.OauthProviders.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullOauthProviders) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.OauthProviders), nil
+}
+
 type OrderSide string
 
 const (
@@ -359,6 +403,93 @@ func (ns NullOrderType) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.OrderType), nil
+}
+
+type PaymentDirection string
+
+const (
+	PaymentDirectionDeposit PaymentDirection = "deposit"
+	PaymentDirectionPayout  PaymentDirection = "payout"
+)
+
+func (e *PaymentDirection) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PaymentDirection(s)
+	case string:
+		*e = PaymentDirection(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PaymentDirection: %T", src)
+	}
+	return nil
+}
+
+type NullPaymentDirection struct {
+	PaymentDirection PaymentDirection
+	Valid            bool // Valid is true if PaymentDirection is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPaymentDirection) Scan(value interface{}) error {
+	if value == nil {
+		ns.PaymentDirection, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PaymentDirection.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPaymentDirection) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PaymentDirection), nil
+}
+
+type PaymentStatus string
+
+const (
+	PaymentStatusPending   PaymentStatus = "pending"
+	PaymentStatusSucceeded PaymentStatus = "succeeded"
+	PaymentStatusFailed    PaymentStatus = "failed"
+	PaymentStatusCancelled PaymentStatus = "cancelled"
+	PaymentStatusRefunded  PaymentStatus = "refunded"
+)
+
+func (e *PaymentStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PaymentStatus(s)
+	case string:
+		*e = PaymentStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PaymentStatus: %T", src)
+	}
+	return nil
+}
+
+type NullPaymentStatus struct {
+	PaymentStatus PaymentStatus
+	Valid         bool // Valid is true if PaymentStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPaymentStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.PaymentStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PaymentStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPaymentStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PaymentStatus), nil
 }
 
 type TransactionStatus string
@@ -574,6 +705,20 @@ type Execution struct {
 	WalletsType             WalletType
 }
 
+type Holding struct {
+	ID               string
+	UserID           string
+	Symbol           string
+	Asset            string
+	QuoteCurrency    string
+	Quantity         decimal.Decimal
+	AverageCostBasis decimal.Decimal
+	TotalCostBasis   decimal.Decimal
+	RealizedPnl      decimal.Decimal
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
 type Order struct {
 	UserID         *string
 	Symbol         string
@@ -592,6 +737,37 @@ type Order struct {
 	ExchangeRate   decimal.Decimal
 	BidTransaction *string
 	AskWallet      *string
+}
+
+type Payment struct {
+	ID                  string
+	UserID              string
+	Provider            string
+	Direction           PaymentDirection
+	ProviderRef         string
+	IdempotencyToken    string
+	Amount              decimal.Decimal
+	Currency            string
+	Status              PaymentStatus
+	WalletTransactionID *string
+	Metadata            []byte
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+}
+
+type Refund struct {
+	ID               string
+	PaymentID        string
+	Provider         string
+	ProviderRef      string
+	Amount           decimal.Decimal
+	Currency         string
+	Status           PaymentStatus
+	Reason           string
+	IdempotencyToken string
+	Metadata         []byte
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 type User struct {

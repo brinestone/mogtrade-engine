@@ -8,6 +8,7 @@ import (
 	"github.com/brinestone/mogtrade/core/contract"
 	"github.com/brinestone/mogtrade/infra/db"
 	"github.com/brinestone/mogtrade/web/helpers"
+	"github.com/brinestone/mogtrade/web/middleware"
 	httppayloads "github.com/brinestone/mogtrade/web/payloads/http"
 	"github.com/gin-gonic/gin"
 )
@@ -52,7 +53,7 @@ func (p *Payments) handleDepositStatus(c *gin.Context) {
 }
 
 func (p *Payments) MountV1(r *gin.RouterGroup) {
-	jwtMiddleware := helpers.ProvideJWTMiddleware()
+	jwtMiddleware := middleware.ProvideJWTMiddleware()
 	secured := r.Group("/payments", jwtMiddleware())
 	{
 		secured.POST("/deposits", p.handleInitializeDeposit)

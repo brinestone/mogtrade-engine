@@ -171,6 +171,20 @@ func (q *Queries) CreateExecution(ctx context.Context, arg CreateExecutionParams
 	return i, err
 }
 
+const detachAskWalletFromOrder = `-- name: DetachAskWalletFromOrder :exec
+update orders
+set
+    updated_at = now(),
+    ask_wallet = null
+where
+    id = $1
+`
+
+func (q *Queries) DetachAskWalletFromOrder(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, detachAskWalletFromOrder, id)
+	return err
+}
+
 const executionExists = `-- name: ExecutionExists :one
 select
     exists (
@@ -339,6 +353,61 @@ func (q *Queries) FindOwnedOrder(ctx context.Context, arg FindOwnedOrderParams) 
 		&i.AskWallet,
 	)
 	return i, err
+}
+
+const findPendingExecutionsByOrder = `-- name: FindPendingExecutionsByOrder :many
+select
+    id, match_quantity, symbol, "user", bid, bid_price, bid_status, bid_currency, bid_exchange_rate_snapshot, exec_value, ask, ask_price, ask_status, ask_currency, ask_exchange_rate_snapshot, exec_status, recorded_at, updated_at, tracing_id, ask_wallet, bid_wallet, wallets_type
+from
+    executions
+where
+    (bid = $1 or ask = $1)
+    and exec_status = 'pending'
+order by
+    recorded_at
+`
+
+func (q *Queries) FindPendingExecutionsByOrder(ctx context.Context, bid *string) ([]Execution, error) {
+	rows, err := q.db.Query(ctx, findPendingExecutionsByOrder, bid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Execution
+	for rows.Next() {
+		var i Execution
+		if err := rows.Scan(
+			&i.ID,
+			&i.MatchQuantity,
+			&i.Symbol,
+			&i.User,
+			&i.Bid,
+			&i.BidPrice,
+			&i.BidStatus,
+			&i.BidCurrency,
+			&i.BidExchangeRateSnapshot,
+			&i.ExecValue,
+			&i.Ask,
+			&i.AskPrice,
+			&i.AskStatus,
+			&i.AskCurrency,
+			&i.AskExchangeRateSnapshot,
+			&i.ExecStatus,
+			&i.RecordedAt,
+			&i.UpdatedAt,
+			&i.TracingID,
+			&i.AskWallet,
+			&i.BidWallet,
+			&i.WalletsType,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getOrderWalletType = `-- name: GetOrderWalletType :one

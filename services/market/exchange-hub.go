@@ -1,6 +1,7 @@
 package market
 
 import (
+	"context"
 	"sync"
 
 	"github.com/shopspring/decimal"
@@ -26,9 +27,13 @@ type ExchangeHub struct {
 	clientsMu   sync.Mutex
 }
 
-func (e *ExchangeHub) Run() {
+func (e *ExchangeHub) Run(c context.Context) {
+	defer close(e.register)
+	defer close(e.unregister)
 	for {
 		select {
+		case <-c.Done():
+			return
 		case client := <-e.register:
 			e.clientsMu.Lock()
 			e.clients[client] = true
