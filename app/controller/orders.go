@@ -16,6 +16,7 @@ import (
 	"github.com/brinestone/mogtrade/services/matching"
 	"github.com/brinestone/mogtrade/services/orders"
 	"github.com/brinestone/mogtrade/web/helpers"
+	"github.com/brinestone/mogtrade/web/middleware"
 	eventpayloads "github.com/brinestone/mogtrade/web/payloads/events"
 	httppayloads "github.com/brinestone/mogtrade/web/payloads/http"
 	"github.com/gin-gonic/gin"
@@ -414,7 +415,7 @@ func (o *Orders) handleCancelOrder(c *gin.Context) {
 }
 
 func (c *Orders) MountV1(ctx context.Context, r *gin.RouterGroup) {
-	jwtMiddleware := helpers.ProvideJWTMiddleware()
+	jwtMiddleware := middleware.ProvideJWTMiddleware()
 	kycMiddleware := helpers.ProvideKYCMiddleware()
 
 	router := r.Group("/orders")

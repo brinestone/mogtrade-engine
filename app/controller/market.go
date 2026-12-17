@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/brinestone/mogtrade/services/market"
-	"github.com/brinestone/mogtrade/web/helpers"
+	"github.com/brinestone/mogtrade/web/middleware"
 	"github.com/gin-gonic/gin"
 )
 
@@ -48,7 +48,8 @@ func (c *Market) handlePullLiveFeed(ctx *gin.Context) {
 }
 
 func (c *Market) MountV1(r *gin.RouterGroup) {
-	jwtMiddleware := helpers.ProvideJWTMiddleware()
+
+	jwtMiddleware := middleware.ProvideJWTMiddleware()
 	router := r.Group("/market", jwtMiddleware())
 	router.GET("/feed", c.handlePullLiveFeed)
 }

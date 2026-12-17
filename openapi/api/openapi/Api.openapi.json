@@ -136,6 +136,57 @@
                 ]
             }
         },
+        "/api/v1/auth/me": {
+            "get": {
+                "description": "Get current user information",
+                "operationId": "GetMe",
+                "responses": {
+                    "200": {
+                        "description": "GetMe 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/User"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
         "/api/v1/auth/password-reset/confirm": {
             "get": {
                 "description": "Validates a password-reset token and redirects to the client-supplied callback URL. Marks the verification token as primed so it can only be used once.",
@@ -1018,57 +1069,6 @@
                 ]
             }
         },
-        "/api/v1/me": {
-            "get": {
-                "description": "Get current user information",
-                "operationId": "GetMe",
-                "responses": {
-                    "200": {
-                        "description": "GetMe 200 response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "ValidationError 400 response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "UnauthorizedError 401 response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "InternalServerError 500 response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
-                                }
-                            }
-                        }
-                    }
-                },
-                "tags": [
-                    "Auth"
-                ]
-            }
-        },
         "/api/v1/orders": {
             "get": {
                 "operationId": "GetOrders",
@@ -1697,12 +1697,12 @@
                         "$ref": "#/components/schemas/OrderStatus"
                     },
                     "createdAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "updatedAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     }
                 },
                 "required": [
@@ -1745,14 +1745,14 @@
                         "$ref": "#/components/schemas/KYCStatus"
                     },
                     "expiresAt": {
-                        "type": "number",
+                        "type": "string",
                         "description": "RFC 3339 timestamp when the KYC record expires",
-                        "format": "double"
+                        "format": "date-time"
                     },
                     "verifyBefore": {
-                        "type": "number",
+                        "type": "string",
                         "description": "RFC 3339 deadline by which verification must be completed",
-                        "format": "double"
+                        "format": "date-time"
                     },
                     "pending": {
                         "type": "array",
@@ -1838,8 +1838,8 @@
                         "type": "number"
                     },
                     "lastActivityAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     }
                 },
                 "required": [
@@ -1895,12 +1895,12 @@
                         "$ref": "#/components/schemas/KYCStatus"
                     },
                     "expiresAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "verifyBefore": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "isReady": {
                         "type": "boolean"
@@ -1977,12 +1977,12 @@
                         "$ref": "#/components/schemas/OrderStatus"
                     },
                     "createdAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     },
                     "updatedAt": {
-                        "type": "number",
-                        "format": "double"
+                        "type": "string",
+                        "format": "date-time"
                     }
                 },
                 "required": [
@@ -2229,6 +2229,14 @@
             "User": {
                 "type": "object",
                 "properties": {
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
                     "name": {
                         "type": "string"
                     },
@@ -2236,29 +2244,19 @@
                         "type": "string",
                         "pattern": "^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$"
                     },
-                    "createdAt": {
-                        "type": "number",
-                        "format": "double"
-                    },
                     "id": {
                         "type": "string",
                         "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
                     },
                     "emailVerified": {
                         "type": "boolean"
-                    },
-                    "updatedAt": {
-                        "type": "number",
-                        "format": "double"
                     }
                 },
                 "required": [
-                    "createdAt",
                     "email",
                     "emailVerified",
                     "id",
-                    "name",
-                    "updatedAt"
+                    "name"
                 ]
             },
             "ValidationErrorResponseContent": {

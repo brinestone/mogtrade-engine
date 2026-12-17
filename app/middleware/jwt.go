@@ -1,15 +1,16 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/brinestone/mogtrade/core/contract"
 	httppayloads "github.com/brinestone/mogtrade/web/payloads/http"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"go-slim.dev/ioc"
 )
 
 type JWTMiddleware func(optional ...bool) gin.HandlerFunc
@@ -19,24 +20,21 @@ func RequireAuth(logger *slog.Logger, v contract.TokenVerifier) JWTMiddleware {
 	return func(optional ...bool) gin.HandlerFunc {
 		shouldAbort := !(len(optional) > 0 && optional[0])
 		return func(c *gin.Context) {
-			authHeaderValue, found := c.Request.Header["Authorization"]
-			if !found {
-				if shouldAbort {
-					c.AbortWithStatus(http.StatusUnauthorized)
-				} else {
+			clientSource := GetClientSource(c)
+			var token string
+			if clientSource == ClientSourceBrowser {
+				tk, err := c.Cookie("access-token")
+				if err != nil && shouldAbort {
+					c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "access token cookie not found"})
+					return
+				} else if !shouldAbort {
 					c.Next()
+					return
 				}
-				return
-			}
-			parts := strings.Split(authHeaderValue[0], " ")
-			scheme, token := parts[0], parts[1]
-			if scheme != "Bearer" {
-				l.Warn("invalid authentication scheme provided", "have", scheme, "want", "Bearer")
-				if shouldAbort {
-					c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": http.ErrSchemeMismatch.Error()})
-				} else {
-					c.Next()
-				}
+
+				token = tk
+			} else {
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "device type not supported. Please use a web browser"})
 				return
 			}
 
@@ -48,7 +46,7 @@ func RequireAuth(logger *slog.Logger, v contract.TokenVerifier) JWTMiddleware {
 			})
 			if err != nil {
 				if errors.Is(err, jwt.ErrTokenMalformed) || errors.Is(err, jwt.ErrTokenSignatureInvalid) || errors.Is(err, jwt.ErrTokenInvalidClaims) {
-					l.Warn("invalid bearer token", "scheme", scheme, "err", err.Error())
+					l.Warn("invalid bearer token", "err", err.Error())
 					if shouldAbort {
 						c.AbortWithStatus(http.StatusUnauthorized)
 					} else {
@@ -65,7 +63,7 @@ func RequireAuth(logger *slog.Logger, v contract.TokenVerifier) JWTMiddleware {
 				return
 			}
 			if !valid {
-				l.Warn("invalid bearer token", "scheme", scheme)
+				l.Warn("invalid bearer token")
 				if shouldAbort {
 					c.AbortWithStatus(http.StatusUnauthorized)
 				} else {
@@ -76,4 +74,8 @@ func RequireAuth(logger *slog.Logger, v contract.TokenVerifier) JWTMiddleware {
 			c.Next()
 		}
 	}
+}
+func ProvideJWTMiddleware() JWTMiddleware {
+	ptr, _ := ioc.NamedGet[JWTMiddleware](context.TODO(), "middleware.jwt")
+	return *ptr
 }

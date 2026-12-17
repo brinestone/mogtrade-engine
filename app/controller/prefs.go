@@ -10,6 +10,7 @@ import (
 
 	"github.com/brinestone/mogtrade/infra/db"
 	"github.com/brinestone/mogtrade/web/helpers"
+	"github.com/brinestone/mogtrade/web/middleware"
 	httppayloads "github.com/brinestone/mogtrade/web/payloads/http"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,7 +31,7 @@ func NewPrefsController(l *slog.Logger, p *pgxpool.Pool) *Prefs {
 }
 
 func (c *Prefs) MountV1(r *gin.RouterGroup) {
-	jwtMiddleware := helpers.ProvideJWTMiddleware()
+	jwtMiddleware := middleware.ProvideJWTMiddleware()
 	router := r.Group("/prefs", jwtMiddleware(false))
 	router.GET("", c.handleGetPrefs)
 	router.PUT("", c.handleUpsertPrefs)

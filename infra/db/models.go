@@ -228,6 +228,50 @@ func (ns NullKycStatus) Value() (driver.Value, error) {
 	return string(ns.KycStatus), nil
 }
 
+type OauthProviders string
+
+const (
+	OauthProvidersGoogle   OauthProviders = "google"
+	OauthProvidersFacebook OauthProviders = "facebook"
+	OauthProvidersApple    OauthProviders = "apple"
+	OauthProvidersTelegram OauthProviders = "telegram"
+)
+
+func (e *OauthProviders) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = OauthProviders(s)
+	case string:
+		*e = OauthProviders(s)
+	default:
+		return fmt.Errorf("unsupported scan type for OauthProviders: %T", src)
+	}
+	return nil
+}
+
+type NullOauthProviders struct {
+	OauthProviders OauthProviders
+	Valid          bool // Valid is true if OauthProviders is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullOauthProviders) Scan(value interface{}) error {
+	if value == nil {
+		ns.OauthProviders, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.OauthProviders.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullOauthProviders) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.OauthProviders), nil
+}
+
 type OrderSide string
 
 const (

@@ -8,12 +8,13 @@ import (
 	"github.com/brinestone/mogtrade/infra/db"
 	"github.com/brinestone/mogtrade/services/holdings"
 	"github.com/brinestone/mogtrade/web/helpers"
+	"github.com/brinestone/mogtrade/web/middleware"
 	httppayloads "github.com/brinestone/mogtrade/web/payloads/http"
 	"github.com/gin-gonic/gin"
 )
 
 type Portfolio struct {
-	repo  *db.Queries
+	repo   *db.Queries
 	logger *slog.Logger
 }
 
@@ -30,18 +31,18 @@ func (p *Portfolio) handleGetPortfolio(c *gin.Context) {
 	response := make([]httppayloads.PortfolioHoldingPayload, len(portfolio))
 	for i, h := range portfolio {
 		response[i] = httppayloads.PortfolioHoldingPayload{
-			Symbol:            h.Symbol,
-			Asset:             h.Asset,
-			QuoteCurrency:     h.QuoteCurrency,
-			Quantity:          h.Quantity.String(),
-			AverageCostBasis:  h.AverageCostBasis.String(),
-			TotalCostBasis:    h.TotalCostBasis.String(),
-			RealizedPnl:       h.RealizedPnl.String(),
-			CurrentPrice:      h.CurrentPrice.String(),
-			CurrentValue:      h.CurrentValue.String(),
-			UnrealizedPnl:     h.UnrealizedPnl.String(),
-			TotalPnl:          h.TotalPnl.String(),
-			ReturnPct:         h.ReturnPct.String(),
+			Symbol:           h.Symbol,
+			Asset:            h.Asset,
+			QuoteCurrency:    h.QuoteCurrency,
+			Quantity:         h.Quantity.String(),
+			AverageCostBasis: h.AverageCostBasis.String(),
+			TotalCostBasis:   h.TotalCostBasis.String(),
+			RealizedPnl:      h.RealizedPnl.String(),
+			CurrentPrice:     h.CurrentPrice.String(),
+			CurrentValue:     h.CurrentValue.String(),
+			UnrealizedPnl:    h.UnrealizedPnl.String(),
+			TotalPnl:         h.TotalPnl.String(),
+			ReturnPct:        h.ReturnPct.String(),
 		}
 	}
 
@@ -49,7 +50,7 @@ func (p *Portfolio) handleGetPortfolio(c *gin.Context) {
 }
 
 func (p *Portfolio) MountV1(ctx context.Context, r *gin.RouterGroup) {
-	jwtMiddleware := helpers.ProvideJWTMiddleware()
+	jwtMiddleware := middleware.ProvideJWTMiddleware()
 
 	secured := r.Group("/portfolio", jwtMiddleware())
 	secured.GET("", p.handleGetPortfolio)

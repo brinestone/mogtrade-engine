@@ -103,6 +103,7 @@ func SetupMiddlewares() {
 }
 
 func MountGlobalMiddlewares(e *gin.Engine, origins []string) {
+	e.Use(gin.HandlerFunc(middleware.IdentifyClientType()))
 	e.Use(middleware.RateLimiter())
 	e.Use(ginhelmet.Default())
 	e.Use(cors.New(cors.Config{

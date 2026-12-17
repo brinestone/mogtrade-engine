@@ -65,7 +65,7 @@ service Api {
 @readonly
 @tags(["Auth"])
 @auth([httpBearerAuth])
-@http(method: "GET", uri: "/api/v1/me")
+@http(method: "GET", uri: "/api/v1/auth/me")
 @documentation("Get current user information")
 operation GetMe {
     output: GetMeOutput
@@ -80,19 +80,15 @@ structure GetMeOutput {
     user: User
 }
 
-structure User {
+structure User with [Timestamps]{
     @required
     name: String
     @required
     email: EmailAddress
     @required
-    createdAt: Timestamp
-    @required
     id: Ulid
     @required
     emailVerified: Boolean
-    @required
-    updatedAt: Timestamp
 }
 
 @readonly
@@ -173,7 +169,8 @@ operation GetWalletInfo {
     walletId: Ulid
     @required
     totalTransactions: Long
-    lastActivityAt: Timestamp
+    @timestampFormat("date-time")
+    lastActivityAt: Timestamp 
     }
     errors: [
         NotFoundError
@@ -196,7 +193,7 @@ resource Order {
         stopPrice: NumericString
         status: OrderStatus
         createdAt: Timestamp
-        updatedAt: Timestamp
+        updatedAt: Timestamp 
     }
 }
 
@@ -209,8 +206,10 @@ structure OrderIdentifiers for Order {
 @mixin
 structure OrderTimestamps for Order {
     @required
+    @timestampFormat("date-time")
     $createdAt
     @required
+    @timestampFormat("date-time")
     $updatedAt
 }
 @mixin
@@ -532,9 +531,11 @@ structure GetKycStatusOutput {
     status: KYCStatus
 
     @documentation("RFC 3339 timestamp when the KYC record expires")
-    expiresAt: Timestamp
+    @timestampFormat("date-time")
+    expiresAt: Timestamp 
 
     @documentation("RFC 3339 deadline by which verification must be completed")
+    @timestampFormat("date-time")
     verifyBefore: Timestamp
 
     @required
@@ -719,8 +720,10 @@ structure KycRecordSummary {
     @required
     status: KYCStatus
 
-    expiresAt: Timestamp
-    verifyBefore: Timestamp
+@timestampFormat("date-time")
+    expiresAt: Timestamp 
+@timestampFormat("date-time")
+    verifyBefore: Timestamp 
     isReady: Boolean
     usable: Boolean
 }
@@ -798,4 +801,13 @@ structure RejectKycInput {
 
 list StringList {
     member: String
+}
+
+
+@mixin
+structure Timestamps {
+    @timestampFormat("date-time")
+    createdAt:Timestamp 
+    @timestampFormat("date-time")
+    updatedAt:Timestamp 
 }

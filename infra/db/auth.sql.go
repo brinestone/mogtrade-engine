@@ -39,6 +39,30 @@ func (q *Queries) CreateCredentialAccount(ctx context.Context, arg CreateCredent
 	return created_at, err
 }
 
+const createOauthVerification = `-- name: CreateOauthVerification :exec
+insert into
+    oauth_verifications (id, provider, valid_until, redirect_url)
+values
+    ($1, $2, $3, $4)
+`
+
+type CreateOauthVerificationParams struct {
+	ID          string
+	Provider    OauthProviders
+	ValidUntil  pgtype.Interval
+	RedirectUrl *string
+}
+
+func (q *Queries) CreateOauthVerification(ctx context.Context, arg CreateOauthVerificationParams) error {
+	_, err := q.db.Exec(ctx, createOauthVerification,
+		arg.ID,
+		arg.Provider,
+		arg.ValidUntil,
+		arg.RedirectUrl,
+	)
+	return err
+}
+
 const createRefreshToken = `-- name: CreateRefreshToken :exec
 insert into
     refresh_tokens (id, user_id, token_hash, valid_window, device_id)
@@ -445,6 +469,25 @@ func (q *Queries) LookupRefreshTokenByDevice(ctx context.Context, arg LookupRefr
 	return i, err
 }
 
+const markOauthVerificationUsed = `-- name: MarkOauthVerificationUsed :exec
+update oauth_verifications
+set
+    used_at = now()
+where
+    id = $1
+    and provider = $2
+`
+
+type MarkOauthVerificationUsedParams struct {
+	ID       string
+	Provider OauthProviders
+}
+
+func (q *Queries) MarkOauthVerificationUsed(ctx context.Context, arg MarkOauthVerificationUsedParams) error {
+	_, err := q.db.Exec(ctx, markOauthVerificationUsed, arg.ID, arg.Provider)
+	return err
+}
+
 const markVerificationUsed = `-- name: MarkVerificationUsed :exec
 update verifications
 set
@@ -524,6 +567,61 @@ func (q *Queries) UnusedVerificationExistsByToken(ctx context.Context, token str
 	return exists, err
 }
 
+const upsertOauthAccount = `-- name: UpsertOauthAccount :exec
+insert into
+    account (
+        id,
+        account_id,
+        provider,
+        user_id,
+        access_token,
+        refresh_token,
+        id_token,
+        access_token_expires_at,
+        refresh_token_expires_at,
+        scope
+    )
+values
+    ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (provider, account_id)
+do
+update
+set
+    updated_at = now(),
+    scope = excluded.scope,
+    access_token = excluded.access_token,
+    refresh_token = excluded.refresh_token,
+    id_token = excluded.id_token
+`
+
+type UpsertOauthAccountParams struct {
+	ID                    string
+	AccountID             string
+	Provider              AccountProvider
+	UserID                string
+	AccessToken           *string
+	RefreshToken          *string
+	IDToken               *string
+	AccessTokenExpiresAt  pgtype.Timestamp
+	RefreshTokenExpiresAt pgtype.Timestamp
+	Scope                 *string
+}
+
+func (q *Queries) UpsertOauthAccount(ctx context.Context, arg UpsertOauthAccountParams) error {
+	_, err := q.db.Exec(ctx, upsertOauthAccount,
+		arg.ID,
+		arg.AccountID,
+		arg.Provider,
+		arg.UserID,
+		arg.AccessToken,
+		arg.RefreshToken,
+		arg.IDToken,
+		arg.AccessTokenExpiresAt,
+		arg.RefreshTokenExpiresAt,
+		arg.Scope,
+	)
+	return err
+}
+
 const userExistsWithId = `-- name: UserExistsWithId :one
 select
     exists (
@@ -538,6 +636,33 @@ select
 
 func (q *Queries) UserExistsWithId(ctx context.Context, id string) (bool, error) {
 	row := q.db.QueryRow(ctx, userExistsWithId, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const validOauthVerificationExistsById = `-- name: ValidOauthVerificationExistsById :one
+select
+    exists (
+        select
+            1
+        from
+            oauth_verifications
+        where
+            id = $1
+            and provider = $2
+            and used_at is null
+            and (created_at + valid_until) > now()
+    )
+`
+
+type ValidOauthVerificationExistsByIdParams struct {
+	ID       string
+	Provider OauthProviders
+}
+
+func (q *Queries) ValidOauthVerificationExistsById(ctx context.Context, arg ValidOauthVerificationExistsByIdParams) (bool, error) {
+	row := q.db.QueryRow(ctx, validOauthVerificationExistsById, arg.ID, arg.Provider)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

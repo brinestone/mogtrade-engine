@@ -24,7 +24,7 @@
             "request": "launch",
             "mode": "auto",
             "program": "${workspaceFolder}/app/cmd",
-            "envFile": "${workspaceFolder}/app/cmd/.env",
+            "envFile": "${workspaceFolder}/.env",
             "cwd": "${workspaceFolder}",
             "output": "${workspaceFolder}/tmp/main",
         }

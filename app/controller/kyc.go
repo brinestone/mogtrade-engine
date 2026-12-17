@@ -13,6 +13,7 @@ import (
 	"github.com/brinestone/mogtrade/infra/db"
 	"github.com/brinestone/mogtrade/services/kyc"
 	"github.com/brinestone/mogtrade/web/helpers"
+	"github.com/brinestone/mogtrade/web/middleware"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -440,8 +441,8 @@ func (k *KYC) MountV1(r *gin.RouterGroup) {
 	router := r.Group("/kyc")
 
 	kycMiddleware := helpers.ProvideKYCMiddleware()
-	jwtMiddleware := helpers.ProvideJWTMiddleware()
-	verifierMiddleware := helpers.ProvideRoleMiddleware()
+	jwtMiddleware := middleware.ProvideJWTMiddleware()
+	verifierMiddleware := middleware.ProvideRoleMiddleware()
 
 	secured := router.Group("", jwtMiddleware(false))
 	secured.POST("", kycMiddleware(contract.KYCPending), k.handleBeginKyc)

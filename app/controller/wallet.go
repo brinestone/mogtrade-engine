@@ -15,6 +15,7 @@ import (
 	"github.com/brinestone/mogtrade/services/holdings"
 	"github.com/brinestone/mogtrade/services/matching"
 	"github.com/brinestone/mogtrade/web/helpers"
+	"github.com/brinestone/mogtrade/web/middleware"
 	httppayloads "github.com/brinestone/mogtrade/web/payloads/http"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -178,7 +179,7 @@ func (w *Wallets) createUserWallets(c *gin.Context) error {
 }
 
 func (w *Wallets) MountV1(ctx context.Context, r *gin.RouterGroup) {
-	jwtMiddleware := helpers.ProvideJWTMiddleware()
+	jwtMiddleware := middleware.ProvideJWTMiddleware()
 
 	secured := r.Group("/wallet", jwtMiddleware())
 	secured.GET("/status/:type", w.handleGetBalance)
@@ -235,38 +236,38 @@ func (w *Wallets) handleOnExecutionFilled(ctx context.Context, ch <-chan contrac
 				}
 
 				// Update holdings for both bid (buyer) and ask (seller)
-					// Parse symbol into asset and quote currency (e.g., "BTC-USD" -> asset="BTC", quote="USD")
-					asset, quote := parseSymbol(ex.Symbol)
+				// Parse symbol into asset and quote currency (e.g., "BTC-USD" -> asset="BTC", quote="USD")
+				asset, quote := parseSymbol(ex.Symbol)
 
-					// Update holdings for buyer (bid side) - they receive the asset
-					if ex.Bid != nil {
-						err = holdings.UpdateOnBuyFill(ctx, q, *ex.Bid, holdings.UpdateOnBuyFillParams{
-							Symbol:        ex.Symbol,
-							Asset:         asset,
-							QuoteCurrency: quote,
-							Quantity:      ex.MatchQuantity,
-							Price:         ex.BidPrice,
-							ExchangeRate:  ex.BidExchangeRateSnapshot,
-						})
-						if err != nil {
-							w.logger.Error("could not update holdings for buyer", "execution", event.ExecutionId, "bid", *ex.Bid, "err", err.Error())
-							return err
-						}
+				// Update holdings for buyer (bid side) - they receive the asset
+				if ex.Bid != nil {
+					err = holdings.UpdateOnBuyFill(ctx, q, *ex.Bid, holdings.UpdateOnBuyFillParams{
+						Symbol:        ex.Symbol,
+						Asset:         asset,
+						QuoteCurrency: quote,
+						Quantity:      ex.MatchQuantity,
+						Price:         ex.BidPrice,
+						ExchangeRate:  ex.BidExchangeRateSnapshot,
+					})
+					if err != nil {
+						w.logger.Error("could not update holdings for buyer", "execution", event.ExecutionId, "bid", *ex.Bid, "err", err.Error())
+						return err
 					}
+				}
 
-					// Update holdings for seller (ask side) - they sell the asset
-					if ex.Ask != nil {
-						err = holdings.UpdateOnSellFill(ctx, q, *ex.Ask, holdings.UpdateOnSellFillParams{
-							Symbol:       ex.Symbol,
-							Quantity:     ex.MatchQuantity,
-							Price:        ex.AskPrice,
-							ExchangeRate: ex.AskExchangeRateSnapshot,
-						})
-						if err != nil {
-							w.logger.Error("could not update holdings for seller", "execution", event.ExecutionId, "ask", *ex.Ask, "err", err.Error())
-							return err
-						}
+				// Update holdings for seller (ask side) - they sell the asset
+				if ex.Ask != nil {
+					err = holdings.UpdateOnSellFill(ctx, q, *ex.Ask, holdings.UpdateOnSellFillParams{
+						Symbol:       ex.Symbol,
+						Quantity:     ex.MatchQuantity,
+						Price:        ex.AskPrice,
+						ExchangeRate: ex.AskExchangeRateSnapshot,
+					})
+					if err != nil {
+						w.logger.Error("could not update holdings for seller", "execution", event.ExecutionId, "ask", *ex.Ask, "err", err.Error())
+						return err
 					}
+				}
 
 				return nil
 			})
