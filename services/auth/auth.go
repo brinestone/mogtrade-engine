@@ -228,7 +228,6 @@ func RotateAccessToken(ctx context.Context, q *db.Queries, te contract.TokenEnco
 	if err != nil {
 		return SignInResult{}, err
 	}
-	println(kycStatus)
 	q.InvalidateRefreshTokensForDevice(ctx, r.DeviceId)
 	err = q.CreateRefreshToken(ctx, db.CreateRefreshTokenParams{
 		ID:          r.RefreshTokenId,
@@ -331,6 +330,12 @@ func generateAuthTokenPairs(u db.User, kycStatus contract.KYCStatus, te contract
 	rtSalt, _ := genSalt(20)
 	refreshToken := fmt.Sprintf("%x", sha256.Sum256(append([]byte(accessToken), rtSalt...)))
 	return accessToken, refreshToken, nil
+}
+
+// SignOutUser invalidates all refresh tokens for a user
+func SignOutUser(ctx context.Context, q *db.Queries, userID string) error {
+	// Invalidate all refresh tokens for the user
+	return q.InvalidateRefreshTokensForUser(ctx, userID)
 }
 
 func getUserClaims(u *db.User, kycStatus contract.KYCStatus) contract.BearerClaims {

@@ -16,3 +16,7 @@ type UserCreatedEventArgs struct {
 	UserId    string    `json:"userId"`
 	Timestamp time.Time `json:"timestamp"`
 }
+type UserSignedOutEventArgs struct {
+	UserId    string    `json:"userId"`
+	Timestamp time.Time `json:"timestamp"`
+}

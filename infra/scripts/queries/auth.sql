@@ -104,6 +104,14 @@ where
     device_id = $1
     and revoked_at is null;
 
+-- name: InvalidateRefreshTokensForUser :exec
+update refresh_tokens
+set
+    revoked_at = now()
+where
+    user_id = $1
+    and revoked_at is null;
+
 -- name: CredentialAccountExistsByIdentifier :one
 select
     exists (

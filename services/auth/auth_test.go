@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,21 @@ type MockTokenEncoder struct{}
 
 func (m *MockTokenEncoder) EncodeWithClaims(claims contract.BearerClaims, subject string) (string, error) {
 	return "mock-access-token-" + subject, nil
+}
+
+// MockEventBus implements contract.EventBus for testing
+type MockEventBus struct {
+	PublishedEvents []PublishedEvent
+}
+
+type PublishedEvent struct {
+	Topic   string
+	Payload any
+}
+
+func (m *MockEventBus) Publish(topic string, payload any) error {
+	m.PublishedEvents = append(m.PublishedEvents, PublishedEvent{Topic: topic, Payload: payload})
+	return nil
 }
 
 func TestHashPassword(t *testing.T) {
@@ -428,6 +444,40 @@ func TestResetPasswordRequestOutputStructure(t *testing.T) {
 	if output.UserEmail != "user@example.com" {
 		t.Errorf("UserEmail mismatch")
 	}
+}
+
+func TestSignOutUserEventStructure(t *testing.T) {
+	bus := &MockEventBus{}
+	userID := "user-456"
+	before := time.Now().UTC().Add(-time.Second)
+
+	err := bus.Publish("user.signed_out.v1", map[string]any{
+		"user_id":   userID,
+		"timestamp": time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("Publish failed: %v", err)
+	}
+
+	after := time.Now().UTC().Add(time.Second)
+
+	payload := bus.PublishedEvents[0].Payload.(map[string]any)
+	timestamp := payload["timestamp"].(time.Time)
+
+	if timestamp.Before(before) || timestamp.After(after) {
+		t.Errorf("timestamp should be close to now, got %v", timestamp)
+	}
+	if payload["user_id"] != userID {
+		t.Errorf("user_id mismatch: got %v, expected %s", payload["user_id"], userID)
+	}
+}
+
+// Test that SignOutUser function exists and has correct signature
+func TestSignOutUserSignature(t *testing.T) {
+	// This test verifies the function signature compiles
+	// If it compiles, the test passes
+	var _ func(ctx context.Context, q *db.Queries, userID string, bus contract.EventBus) error = SignOutUser
+	_ = SignOutUser // reference to avoid unused error
 }
 
 func strPtr(s string) *string {

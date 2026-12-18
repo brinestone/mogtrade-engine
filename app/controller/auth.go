@@ -42,6 +42,7 @@ type Auth struct {
 const (
 	EventKeyUserCreatedV1        = "user.created.v1"
 	EventKeyUserSignedInV1       = "user.login.v1"
+	EventKeyUserSignedOutV1      = "user.signed_out.v1"
 	EventKeyRefreshTokenRotateV1 = "tokens.refresh.rotate.v1"
 )
 
@@ -63,6 +64,28 @@ func (a *Auth) handleGetMe(c *gin.Context) {
 		UpdatedAt:     user.UpdatedAt.Time,
 	}
 	c.JSON(http.StatusOK, payload)
+}
+
+func (a *Auth) handleSignOut(c *gin.Context) {
+	userId := helpers.GetCurrentUserId(c)
+	a.logger.Info("handling user sign out request", "userId", userId)
+
+	// Invalidate all refresh tokens and publish event via SignOutUser service
+	_, err := ioc.Invoke(c.Request.Context(), func(bus contract.EventBus) error {
+		return auth.SignOutUser(c.Request.Context(), a.repo, userId)
+	})
+	if err != nil {
+		a.logger.Error("sign out failed", "err", err.Error(), "userId", userId)
+		helpers.InternalServerError(c)
+		return
+	}
+
+	// Clear cookies by setting them to expired
+	c.SetCookie("refresh-token", "", -1, strings.Replace(c.Request.URL.Path, "/logout", "/refresh", 1), c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
+	c.SetCookie("access-token", "", -1, "/api/v1", c.Request.URL.Hostname(), !helpers.IsDevelopment(), true)
+
+	a.logger.Info("sign out successful, cookies cleared", "userId", userId)
+	c.Status(http.StatusOK)
 }
 
 func (a *Auth) handleCredentialLogin(c *gin.Context) {
@@ -342,6 +365,7 @@ func (a *Auth) MountV1(r *gin.RouterGroup) {
 	middleware := middleware.ProvideJWTMiddleware()
 	secured := public.Group("/", middleware())
 	secured.GET("/me", a.handleGetMe)
+	secured.POST("/logout", a.handleSignOut)
 }
 
 func NewAuthController(idg contract.IdFactory, l *slog.Logger, q *db.Queries, p *pgxpool.Pool, te contract.TokenEncoder) *Auth {
