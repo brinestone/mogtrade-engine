@@ -26,26 +26,55 @@ import (
 	"github.com/brinestone/mogtrade/services/orders"
 	"github.com/brinestone/mogtrade/web/api"
 	"github.com/brinestone/mogtrade/web/helpers"
+	"github.com/brinestone/mogtrade/web/realtime"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"go-slim.dev/ioc"
 )
 
 func setupServices() error {
-	if err := ioc.Factory(func() *market.ExchangeHub {
-		return market.NewExchangeHub()
-	}, true); err != nil {
-		return err
+	// Redis client for realtime pub/sub and ticket store
+	redisClient := redis.NewClient(&redis.Options{
+		Addr:     os.Getenv("REDIS_ADDR"),
+		Password: os.Getenv("REDIS_PASSWORD"),
+		DB:       0,
+	})
+	if err := redisClient.Ping(context.Background()).Err(); err != nil {
+		return fmt.Errorf("failed to connect to Redis: %w", err)
 	}
 
-	if err := ioc.Factory(func(h *market.ExchangeHub, l *slog.Logger) *market.ExchangePoller {
-		return market.NewExchangePoller(l.With("service", "exchange-poller"), h, []contract.Datasource{
+	// Register Redis client
+	ioc.Bind(redisClient)
+
+	// Realtime bus (Redis Pub/Sub)
+	realtimeBus := events.NewRedisRealtimeBus(redisClient)
+	ioc.Factory(func() contract.RealtimeBus { return realtimeBus }, true)
+
+	// Realtime ticket store (Redis)
+	ticketStore := events.NewRedisTicketStore(redisClient)
+	ioc.Factory(func() contract.RealtimeTicketStore { return ticketStore }, true)
+
+	// Realtime hub
+	allowedOrigins := strings.Split(os.Getenv("ALLOWED_ORIGINS"), ";")
+	hub := realtime.NewRealtimeHub(
+		realtime.WithTicketStore(ticketStore),
+		realtime.WithBus(realtimeBus),
+		realtime.WithAllowedOrigins(allowedOrigins),
+		realtime.WithMaxConnectionsPerUser(5),
+	)
+	ioc.Factory(func() *realtime.RealtimeHub { return hub }, true)
+
+	// Exchange poller (kept for market data polling)
+	if err := ioc.Factory(func(l *slog.Logger, bus contract.RealtimeBus) *market.ExchangePoller {
+		return market.NewExchangePoller(l.With("service", "exchange-poller"), bus, []contract.Datasource{
 			feed.NewMassiveDatasource(os.Getenv("MASSIVE_API_KEY"), feed.MassiveConfig{RequestTimeout: 10 * time.Second}),
 			feed.NewAlphaVantageDatasource(os.Getenv("ALPHAVANTAGE_API_KEY"), feed.AlphaVantageConfig{RequestTimeout: 10 * time.Second}),
 		})
 	}, true); err != nil {
 		return err
 	}
+
 	if err := ioc.Factory(orders.NewRiskEngine, true); err != nil {
 		return err
 	}
@@ -243,6 +272,7 @@ func setupLogging(ctx context.Context) error {
 	}
 	return nil
 }
+
 func bootstrapApplication(ctx context.Context) {
 	// 1. Set up logging first and let it inject dependencies
 	if err := setupLogging(ctx); err != nil {
@@ -279,12 +309,12 @@ func startAsyncTasks(ctx context.Context) {
 	if err != nil {
 		panic(err)
 	}
-	hub, err := ioc.Get[*market.ExchangeHub](ctx)
-	if err != nil {
-		panic(err)
-	}
+
+	// Start the realtime hub
+	ioc.Invoke(ctx, func(hub *realtime.RealtimeHub) {
+		go hub.Run(ctx)
+	})
 
 	performSeeding(ctx, *pool, *l, *idg)
-	go (*hub).Run(ctx)
 	go pullMarketFeed(ctx)
 }

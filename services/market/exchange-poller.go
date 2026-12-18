@@ -9,13 +9,13 @@ import (
 )
 
 type ExchangePoller struct {
-	hub       *ExchangeHub
 	logger    *slog.Logger
 	exchanges []contract.Datasource
+	publisher contract.RealtimeBus // Use RealtimeBus for cross-process pub/sub
 }
 
-func NewExchangePoller(l *slog.Logger, hub *ExchangeHub, sources []contract.Datasource) *ExchangePoller {
-	return &ExchangePoller{logger: l, hub: hub, exchanges: sources}
+func NewExchangePoller(l *slog.Logger, publisher contract.RealtimeBus, sources []contract.Datasource) *ExchangePoller {
+	return &ExchangePoller{logger: l, publisher: publisher, exchanges: sources}
 }
 
 func (p *ExchangePoller) Start(ctx context.Context) {
@@ -28,25 +28,36 @@ func (p *ExchangePoller) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			// p.logger.Debug("polling exchanges, not implemented actually", "exchange-count", len(p.exchanges))
-			// for _, exchange := range p.exchanges {
-			// 	res, err := exchange.Pull(feed.DatasourceQueryRequest{
-			// 		Interval: feed.IVDay,
-			// 		Symbol:   "NSQ",
-			// 	})
-			// 	if err != nil {
-			// 		p.logger.Error("failed to pull from datasource", "name", exchange.Name(), "err", err.Error())
-			// 		continue
-			// 	}
+			for _, exchange := range p.exchanges {
+				res, err := exchange.Pull(contract.DatasourceQueryRequest{
+					Interval: contract.IVDay,
+					Symbol:   "NSQ",
+				})
+				if err != nil {
+					p.logger.Error("failed to pull from datasource", "name", exchange.Name(), "err", err.Error())
+					continue
+				}
 
-			// 	for _, entry := range res {
-			// 		p.hub.broadcaster <- ExchangeEvent{
-			// 			Symbol:    "IBM",
-			// 			Price:     decimal.NewFromFloat(entry.Volume),
-			// 			Timestamp: time.Now().Unix(),
-			// 		}
-			// 	}
-			// }
+				for _, entry := range res {
+					// Publish ticker event via RealtimeBus
+					envelope := contract.NewRealtimeEnvelope().
+						WithType("event").
+						WithChannel("ticker:" + entry.Symbol).
+						WithEvent("ticker.updated").
+						WithTimestamp(time.Now().Format(time.RFC3339)).
+						WithData(map[string]any{
+							"symbol":    entry.Symbol,
+							"price":     entry.Close,
+							"volume":    entry.Volume,
+							"timestamp": time.Now().Unix(),
+						}).
+						Build()
+
+					if err := p.publisher.Publish(ctx, "ticker:"+entry.Symbol, envelope); err != nil {
+						p.logger.Error("failed to publish ticker event", "error", err)
+					}
+				}
+			}
 		}
 	}
 }
