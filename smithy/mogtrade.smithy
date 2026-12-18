@@ -57,6 +57,7 @@ service Api {
         GetPrefs
         GetMe
         BeginGoogleSignIn
+        SignOut
     ]
     resources: [
         Order
@@ -107,6 +108,16 @@ operation GetMe {
 structure GetMeOutput {
     @httpPayload
     user: User
+}
+
+@tags(["Auth"])
+@auth([httpBearerAuth])
+@http(method: "POST", uri: "/api/v1/auth/logout", code: 200)
+@documentation("Sign out the current user, invalidating all refresh tokens and clearing auth cookies")
+operation SignOut {
+    errors: [
+        UnauthorizedError
+    ]
 }
 
 structure User with [Timestamps]{

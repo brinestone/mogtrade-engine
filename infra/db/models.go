@@ -719,6 +719,16 @@ type Holding struct {
 	UpdatedAt        pgtype.Timestamptz
 }
 
+type OauthVerification struct {
+	ID          string
+	Provider    OauthProviders
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	ValidUntil  pgtype.Interval
+	RedirectUrl *string
+	UsedAt      pgtype.Timestamptz
+}
+
 type Order struct {
 	UserID         *string
 	Symbol         string

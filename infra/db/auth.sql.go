@@ -262,6 +262,40 @@ func (q *Queries) FindUserById(ctx context.Context, id string) (User, error) {
 	return i, err
 }
 
+const findValidOauthVerificationById = `-- name: FindValidOauthVerificationById :one
+select
+    id, provider, created_at, updated_at, valid_until, redirect_url, used_at
+from
+    oauth_verifications
+where
+    id = $1
+    and provider = $2
+    and used_at is null
+    and (created_at + valid_until) > now()
+limit
+    1
+`
+
+type FindValidOauthVerificationByIdParams struct {
+	ID       string
+	Provider OauthProviders
+}
+
+func (q *Queries) FindValidOauthVerificationById(ctx context.Context, arg FindValidOauthVerificationByIdParams) (OauthVerification, error) {
+	row := q.db.QueryRow(ctx, findValidOauthVerificationById, arg.ID, arg.Provider)
+	var i OauthVerification
+	err := row.Scan(
+		&i.ID,
+		&i.Provider,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ValidUntil,
+		&i.RedirectUrl,
+		&i.UsedAt,
+	)
+	return i, err
+}
+
 const getPrimedVerificationByToken = `-- name: GetPrimedVerificationByToken :one
 select
     v.id, v.user_id, v.token, v.valid_window, v.type, v.ip, v.callback_url, v.status, v.created_at, v.used_at, v.used,
@@ -372,6 +406,20 @@ where
 
 func (q *Queries) InvalidateRefreshTokensForDevice(ctx context.Context, deviceID string) error {
 	_, err := q.db.Exec(ctx, invalidateRefreshTokensForDevice, deviceID)
+	return err
+}
+
+const invalidateRefreshTokensForUser = `-- name: InvalidateRefreshTokensForUser :exec
+update refresh_tokens
+set
+    revoked_at = now()
+where
+    user_id = $1
+    and revoked_at is null
+`
+
+func (q *Queries) InvalidateRefreshTokensForUser(ctx context.Context, userID string) error {
+	_, err := q.db.Exec(ctx, invalidateRefreshTokensForUser, userID)
 	return err
 }
 

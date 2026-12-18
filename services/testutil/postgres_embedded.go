@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -126,7 +127,7 @@ func (tp *TestPostgres) RunMigrations(ctx context.Context, t *testing.T) error {
 
 	// Use a test-specific migrations path that excludes timescaledb extension
 	// The embedded-postgres distribution doesn't include timescaledb
-testMigrationsPath := filepath.Join(filepath.Dir(tp.migrationsPath), "test_migrations")
+	testMigrationsPath := filepath.Join(filepath.Dir(tp.migrationsPath), "test_migrations")
 	if _, err := os.Stat(testMigrationsPath); os.IsNotExist(err) {
 		// Fallback: create test migrations on the fly by filtering out timescaledb
 		testMigrationsPath = tp.createTestMigrations(t)
@@ -158,7 +159,6 @@ func (tp *TestPostgres) createTestMigrations(t *testing.T) string {
 		name := entry.Name()
 		// Skip migrations that depend on TimescaleDB
 		if strings.HasPrefix(name, "000000_") || // timescaledb extension
-			strings.HasPrefix(name, "000007_") || // ohlcv table with create_hypertable
 			strings.HasPrefix(name, "000008_") { // ohlcv view (may depend on hypertable)
 			continue
 		}
@@ -167,6 +167,11 @@ func (tp *TestPostgres) createTestMigrations(t *testing.T) string {
 		content, err := os.ReadFile(src)
 		if err != nil {
 			t.Fatalf("failed to read migration %s: %v", name, err)
+		}
+		// For ohlcv table migration, remove the create_hypertable call
+		if strings.HasPrefix(name, "000007_") && strings.HasSuffix(name, ".up.sql") {
+			hypertableRegex := regexp.MustCompile(`(?s)SELECT\s+create_hypertable\s*\([^)]*\)\s*;\s*\n*`)
+			content = []byte(hypertableRegex.ReplaceAllString(string(content), ""))
 		}
 		if err := os.WriteFile(dst, content, 0644); err != nil {
 			t.Fatalf("failed to write test migration %s: %v", name, err)
