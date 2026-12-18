@@ -1622,6 +1622,123 @@
                     "Economy"
                 ]
             }
+        },
+        "/realtime/ticket": {
+            "post": {
+                "description": "Issues a short-lived authentication ticket for WebSocket connections. The ticket is valid for 30 seconds and can be used once to authenticate a WebSocket connection.",
+                "operationId": "GetRealtimeTicket",
+                "responses": {
+                    "200": {
+                        "description": "GetRealtimeTicket 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GetRealtimeTicketResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "tags": [
+                    "Realtime"
+                ]
+            }
+        },
+        "/realtime/ws": {
+            "get": {
+                "description": "Upgrades the HTTP connection to a WebSocket for real-time event streaming. Accepts an optional 'ticket' query parameter for authenticated access to private channels (orders, wallet, portfolio). Without a ticket, only public channels (ticker:*, trades:*) are accessible.",
+                "operationId": "GetRealtimeWebSocket",
+                "parameters": [
+                    {
+                        "name": "ticket",
+                        "in": "query",
+                        "description": "Optional authentication ticket obtained from POST /realtime/ticket. Grants access to private channels.",
+                        "schema": {
+                            "type": "string",
+                            "description": "Optional authentication ticket obtained from POST /realtime/ticket. Grants access to private channels."
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "GetRealtimeWebSocket 200 response"
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "ForbiddenError 403 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [],
+                "tags": [
+                    "Realtime"
+                ]
+            }
         }
     },
     "components": {
@@ -1917,6 +2034,23 @@
                         "$ref": "#/components/schemas/PresignedUploadInfo"
                     }
                 }
+            },
+            "GetRealtimeTicketResponseContent": {
+                "type": "object",
+                "properties": {
+                    "ticket": {
+                        "type": "string",
+                        "description": "The authentication ticket to use when connecting to the WebSocket endpoint"
+                    },
+                    "expires_in": {
+                        "type": "number",
+                        "description": "Ticket validity period in seconds"
+                    }
+                },
+                "required": [
+                    "expires_in",
+                    "ticket"
+                ]
             },
             "GetUserStatsResponseContent": {
                 "type": "object",

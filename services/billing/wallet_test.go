@@ -12,12 +12,12 @@ import (
 
 // MockQueries implements the db.Queries interface for testing wallet functions
 type MockQueries struct {
-	wallets              map[string]*db.WalletSnapshot
-	walletTransactions   map[string]*db.WalletTransaction
-	idempotencyKeys      map[string]bool
-	ledgerEntries        map[string][]db.TransactionLedgerEntry
-	shouldFail           bool
-	failureError         error
+	wallets            map[string]*db.WalletSnapshot
+	walletTransactions map[string]*db.WalletTransaction
+	idempotencyKeys    map[string]bool
+	ledgerEntries      map[string][]db.TransactionLedgerEntry
+	shouldFail         bool
+	failureError       error
 }
 
 func NewMockQueries() *MockQueries {
@@ -33,7 +33,7 @@ func (m *MockQueries) FindWalletSnapshotByOwnerId(ctx context.Context, params db
 	if m.shouldFail {
 		return db.WalletSnapshot{}, m.failureError
 	}
-	key := params.OwnerID.String() + "-" + params.WalletType.String()
+	key := *params.OwnerID + "-" + string(params.WalletType)
 	if snapshot, ok := m.wallets[key]; ok {
 		return *snapshot, nil
 	}

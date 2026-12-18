@@ -58,6 +58,8 @@ service Api {
         GetMe
         BeginGoogleSignIn
         SignOut
+        GetRealtimeTicket
+        GetRealtimeWebSocket
     ]
     resources: [
         Order
@@ -835,6 +837,52 @@ structure RejectKycInput {
     @required
     @documentation("Human-readable reason for the rejection")
     reason: String
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Realtime (WebSocket)
+// ─────────────────────────────────────────────────────────────────────────────
+
+@auth([httpBearerAuth])
+@tags(["Realtime"])
+@http(method: "POST", uri: "/realtime/ticket", code: 200)
+@documentation("Issues a short-lived authentication ticket for WebSocket connections. The ticket is valid for 30 seconds and can be used once to authenticate a WebSocket connection.")
+operation GetRealtimeTicket {
+    output: GetRealtimeTicketOutput
+    errors: [
+        UnauthorizedError
+    ]
+}
+
+@output
+structure GetRealtimeTicketOutput {
+    @required
+    @documentation("The authentication ticket to use when connecting to the WebSocket endpoint")
+    ticket: String
+
+    @required
+    @documentation("Ticket validity period in seconds")
+    expires_in: Integer
+}
+
+@auth([])
+@readonly
+@tags(["Realtime"])
+@http(method: "GET", uri: "/realtime/ws")
+@documentation("Upgrades the HTTP connection to a WebSocket for real-time event streaming. Accepts an optional 'ticket' query parameter for authenticated access to private channels (orders, wallet, portfolio). Without a ticket, only public channels (ticker:*, trades:*) are accessible.")
+operation GetRealtimeWebSocket {
+    input: GetRealtimeWebSocketInput
+    errors: [
+        UnauthorizedError
+        ForbiddenError
+    ]
+}
+
+@input
+structure GetRealtimeWebSocketInput {
+    @httpQuery("ticket")
+    @documentation("Optional authentication ticket obtained from POST /realtime/ticket. Grants access to private channels.")
+    ticket: String
 }
 
 // ── Shared utility types ───────────────────────────────────────────────────

@@ -5,7 +5,7 @@ import "time"
 type DatasourceQueryRequestInterval string
 
 var (
-	IvMonth    DatasourceQueryRequestInterval = "month"
+	IVMonth    DatasourceQueryRequestInterval = "month"
 	IVWeek     DatasourceQueryRequestInterval = "week"
 	IVDay      DatasourceQueryRequestInterval = "day"
 	IVFiveMin  DatasourceQueryRequestInterval = "5min"
@@ -17,6 +17,7 @@ type DatasourceQueryRequest struct {
 	Interval DatasourceQueryRequestInterval
 	Symbol   string
 }
+
 type Datasource interface {
 	Pull(query DatasourceQueryRequest) ([]FeedEntry, error)
 	Name() string
@@ -32,6 +33,7 @@ type TradeData struct {
 
 type FeedEntry struct {
 	TradeData
+	Symbol    string    `json:"symbol"`
 	Source    string    `json:"source"`
 	Timestamp time.Time `json:"timestamp"`
 }

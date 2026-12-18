@@ -45,9 +45,6 @@ func MountApiV1(ctx context.Context, r *gin.RouterGroup) error {
 	ioc.Invoke(ctx, func(c *controller.Prefs) {
 		c.MountV1(router)
 	})
-	ioc.Invoke(ctx, func(c *controller.Market) {
-		c.MountV1(router)
-	})
 	// Payments controller
 	ioc.Invoke(ctx, func(c *controller.Payments) {
 		c.MountV1(router)
@@ -64,6 +61,14 @@ func MountApiV1(ctx context.Context, r *gin.RouterGroup) error {
 		mountDocs(router)
 	}
 	mountHealth(router)
+	return nil
+}
+
+// MountRealtimeAtRoot mounts the realtime controller at the root level (outside /v1).
+func MountRealtimeAtRoot(ctx context.Context, r *gin.Engine) error {
+	ioc.Invoke(ctx, func(c *controller.Realtime) {
+		c.MountAtRoot(r)
+	})
 	return nil
 }
 
@@ -85,7 +90,6 @@ func mountHealth(r *gin.RouterGroup) {
 
 func SetupControllers() error {
 	ioc.Factory(controller.NewKycController, true)
-	ioc.Factory(controller.NewFeedController, true)
 	ioc.Factory(controller.NewOrdersController, true)
 	ioc.Factory(controller.NewAuthController, true)
 	ioc.Factory(controller.NewWalletsController, true)
@@ -93,6 +97,7 @@ func SetupControllers() error {
 	ioc.Factory(controller.NewPaymentsController, true)
 	ioc.Factory(controller.NewPortfolioController, true)
 	ioc.Factory(controller.NewStatsController, true)
+	ioc.Factory(controller.NewRealtimeController, true)
 	return nil
 }
 

@@ -52,7 +52,7 @@ func toAlphaVantageFunction(req contract.DatasourceQueryRequestInterval) AVFunct
 		return AVFDaily
 	case contract.IVWeek:
 		return AVFWeekly
-	case contract.IvMonth:
+	case contract.IVMonth:
 		return AVFMonthly
 	default:
 		return AVFIntraDay
