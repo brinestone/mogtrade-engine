@@ -16,6 +16,7 @@ import (
 	"github.com/brinestone/mogtrade/core/contract"
 	"github.com/brinestone/mogtrade/infra"
 	"github.com/brinestone/mogtrade/infra/adapter"
+	"github.com/brinestone/mogtrade/infra/cache"
 	"github.com/brinestone/mogtrade/infra/db"
 	"github.com/brinestone/mogtrade/infra/events"
 	"github.com/brinestone/mogtrade/infra/feed"
@@ -46,6 +47,10 @@ func setupServices() error {
 
 	// Register Redis client
 	ioc.Bind(redisClient)
+
+	// Register Redis cache
+	cacheImpl := cache.NewRedisCache(redisClient)
+	ioc.Factory(func() contract.Cache { return cacheImpl }, true)
 
 	// Realtime bus (Redis Pub/Sub)
 	realtimeBus := events.NewRedisRealtimeBus(redisClient)

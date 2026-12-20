@@ -53,6 +53,7 @@ service Api {
         ApproveKyc
         RejectKyc
         GetUserStats
+        GetEconomyStats
         UpsertPrefs
         GetPrefs
         GetMe
@@ -192,6 +193,35 @@ structure GetUserStatsOutput {
     // totalApprovedKycApplications: Long
     // @required
     // totalRejectedKycApplications: Long
+}
+
+@readonly
+@tags(["Stats"])
+@auth([])
+@http(method: "GET", uri: "/api/v1/stats/economy")
+operation GetEconomyStats {
+    output: GetEconomyStatsOutput
+}
+
+@output
+structure GetEconomyStatsOutput {
+    @required
+    public: PublicStats
+    user: UserEconomyStats
+}
+
+structure PublicStats {
+    @required
+    totalTradeVolume: String
+    @required
+    totalOrdersCount: Long
+    @required
+    activeMarketsCount: Long
+}
+
+structure UserEconomyStats {
+    walletBalance: String
+    portfolioValue: String
 }
 
 @readonly

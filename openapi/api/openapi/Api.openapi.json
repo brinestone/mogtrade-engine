@@ -1522,6 +1522,47 @@
                 ]
             }
         },
+        "/api/v1/stats/economy": {
+            "get": {
+                "operationId": "GetEconomyStats",
+                "responses": {
+                    "200": {
+                        "description": "GetEconomyStats 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GetEconomyStatsResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [],
+                "tags": [
+                    "Stats"
+                ]
+            }
+        },
         "/api/v1/stats/users": {
             "get": {
                 "operationId": "GetUserStats",
@@ -1965,6 +2006,20 @@
                     "undefined"
                 ]
             },
+            "GetEconomyStatsResponseContent": {
+                "type": "object",
+                "properties": {
+                    "public": {
+                        "$ref": "#/components/schemas/PublicStats"
+                    },
+                    "user": {
+                        "$ref": "#/components/schemas/UserEconomyStats"
+                    }
+                },
+                "required": [
+                    "public"
+                ]
+            },
             "GetKycStatusResponseContent": {
                 "type": "object",
                 "properties": {
@@ -2348,6 +2403,25 @@
                     "url"
                 ]
             },
+            "PublicStats": {
+                "type": "object",
+                "properties": {
+                    "totalTradeVolume": {
+                        "type": "string"
+                    },
+                    "totalOrdersCount": {
+                        "type": "number"
+                    },
+                    "activeMarketsCount": {
+                        "type": "number"
+                    }
+                },
+                "required": [
+                    "activeMarketsCount",
+                    "totalOrdersCount",
+                    "totalTradeVolume"
+                ]
+            },
             "RejectKycRequestContent": {
                 "type": "object",
                 "properties": {
@@ -2502,6 +2576,17 @@
                     "id",
                     "names"
                 ]
+            },
+            "UserEconomyStats": {
+                "type": "object",
+                "properties": {
+                    "walletBalance": {
+                        "type": "string"
+                    },
+                    "portfolioValue": {
+                        "type": "string"
+                    }
+                }
             },
             "ValidationErrorResponseContent": {
                 "type": "object",
